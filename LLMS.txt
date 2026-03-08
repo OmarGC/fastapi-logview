@@ -1,0 +1,120 @@
+fastapi-logview — LLM Context File
+Version: 0.1.x
+Language: Python 3.10+
+
+Purpose
+- `fastapi-logview` is a reusable FastAPI library for structured logging plus an integrated `/logs` viewer.
+- It is designed for local/dev/staging observability with simple deployment and zero external logging infra.
+
+Core Guarantees
+- Log storage is JSON Lines, daily files: `logs/YYYY-MM-DD.log`.
+- Timestamps written to file are UTC and must remain UTC.
+- Viewer display time can be configured separately via `display_timezone`.
+- Request correlation is automatic through `request_id` (from `X-Request-ID` or generated).
+
+Public API (stable)
+- Import path:
+  - `from fastapi_logview import setup_fastapi_logview, get_log`
+- Main setup:
+  - `setup_fastapi_logview(app, **options)`
+- Logger:
+  - `logger = get_log("name")`
+  - `logger.info("message", trace_id="...", user_id=123, any_extra="value")`
+
+Key Setup Options
+- `service_name: str = "fastapi-service"`
+- `environment: str = "dev"`
+- `mount_path: str = "/logs"`
+- `log_dir: str = "logs"`
+- `enabled: bool = True` (global on/off)
+- `enable_ui: bool = True` (mount viewer routes/UI only if True)
+- `enable_request_logging: bool = True`
+- `return_request_id_header: bool = True`
+- `display_timezone: str = "UTC"` (IANA timezone, viewer only)
+- `viewer_auth_dependency: Callable[..., Any] | None = None`
+- `log_level: str = "INFO"`
+- `max_events_per_query: int = 1000`
+
+Security Model for Viewer
+- Viewer protection is dependency-based:
+  - `viewer_auth_dependency is None` => viewer open
+  - `viewer_auth_dependency is not None` => protected viewer
+- Optional helpers are in:
+  - `from fastapi_logview.security import basic_auth_dependency, ip_allowlist_dependency`
+
+Viewer Endpoints (under `mount_path`)
+- `GET /logs` (HTML UI)
+- `GET /logs/api/files`
+- `GET /logs/api/events`
+- `GET /logs/api/events/{event_id}`
+- `GET /logs/api/requests/{request_id}`
+- `GET /logs/api/stats`
+
+Viewer Data Notes
+- UI should render `timestamp_display` as main user-facing time.
+- Keep access to raw/technical time (`timestamp`, `timestamp_utc`) in details.
+- `display_timezone` should be visible in UI metadata.
+- Viewer can filter event source (`all|app|viewer`) where implemented.
+
+Log Event Shape (v1 intent)
+- Common fields:
+  - `timestamp`, `level`, `logger_name`, `message`, `request_id`
+  - `service_name`, `environment`
+- Request-related (when available):
+  - `method`, `path`, `status_code`, `duration_ms`
+- Optional:
+  - `trace_id`, `user_id`, `span_id`, `extra`, `stacktrace`
+
+Architecture Boundaries
+- `config.py`: config model/validation
+- `setup.py`: bootstrap wiring
+- `logger.py`: structlog + stdlib logging integration
+- `context.py`: request context vars
+- `middleware.py`: request ID + request logs
+- `parser.py`: read/parse JSONL files
+- `viewer/service.py`: query/filter/aggregation layer
+- `viewer/routes.py`: HTTP routes only
+- `viewer/templates/index.html`: UI
+
+Non-Goals
+- This library is not a full auth framework.
+- Do not change storage timestamps to local time.
+- Do not require external services for core behavior.
+
+Migration/Compatibility Notes
+- Package/project name is `fastapi-logview`.
+- Python import package is `fastapi_logview`.
+- Legacy names (`fastapi-logs`, `fastapi_logs`) should not be used for new code.
+- Legacy setup args `protected` / `auth_dependency` are replaced by `viewer_auth_dependency`.
+
+Testing and Quality Expectations
+- Keep tests passing with `pytest`.
+- Preserve behavior for:
+  - request ID propagation
+  - UTC file writes
+  - viewer timezone conversion
+  - viewer auth dependency behavior
+  - `enable_ui=False` disabling viewer routes only
+
+Minimal Usage Example
+```python
+from fastapi import FastAPI
+from fastapi_logview import setup_fastapi_logview, get_log
+from fastapi_logview.security import basic_auth_dependency
+
+app = FastAPI()
+
+setup_fastapi_logview(
+    app,
+    service_name="payments-api",
+    environment="dev",
+    display_timezone="America/Mexico_City",
+    viewer_auth_dependency=basic_auth_dependency(
+        username="admin",
+        password="supersecret",
+    ),
+)
+
+log = get_log("payments")
+log.info("payment started", payment_id="pay_123", amount=500)
+```

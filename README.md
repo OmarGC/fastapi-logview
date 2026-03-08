@@ -21,6 +21,8 @@ Open `http://localhost:8000/logs` — your logs are already there.
 
 ![fastapi-logview viewer](docs/assets/viewer.png)
 
+For AI assistants/agents, see `LLMS.txt` for project-specific guidance.
+
 ---
 
 ## Why fastapi-logview
