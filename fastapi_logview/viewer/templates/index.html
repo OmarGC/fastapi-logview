@@ -1,0 +1,992 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>fastapi-logview — Log Viewer</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0b0f0e;
+      --bg-1: #0f1511;
+      --bg-2: rgba(255,255,255,0.04);
+      --bg-3: rgba(255,255,255,0.06);
+      --border: rgba(255,255,255,0.09);
+      --border-md: rgba(255,255,255,0.14);
+      --brand: #10b981;
+      --brand-dim: rgba(16,185,129,0.12);
+      --brand-bd: rgba(16,185,129,0.28);
+      --b200: #bbf7d0;
+      --b300: #86efac;
+      --text: #f1f5f9;
+      --text-2: #94a3b8;
+      --text-3: #475569;
+      --rose-bg: rgba(244,63,94,0.12);
+      --rose-bd: rgba(244,63,94,0.28);
+      --rose: #fda4af;
+      --amber-bg: rgba(245,158,11,0.12);
+      --amber-bd: rgba(245,158,11,0.28);
+      --amber: #fde68a;
+      --blue-bg: rgba(59,130,246,0.12);
+      --blue-bd: rgba(59,130,246,0.28);
+      --blue: #93c5fd;
+      --violet-bg: rgba(139,92,246,0.12);
+      --violet-bd: rgba(139,92,246,0.28);
+      --violet: #c4b5fd;
+      --r-card: 20px;
+      --r-sm: 12px;
+      --r-pill: 9999px;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Segoe UI", "Avenir Next", system-ui, sans-serif;
+      min-height: 100vh;
+      font-size: 14px;
+    }
+
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.10); border-radius: 99px; }
+
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; }
+
+    .level-badge {
+      display: inline-flex; align-items: center; justify-content: center;
+      border-radius: 6px; border: 1px solid;
+      padding: 1px 7px; font-size: 10px; font-weight: 700;
+      letter-spacing: 0.06em; white-space: nowrap;
+    }
+    .lvl-debug { background: rgba(100,116,139,0.12); border-color: rgba(100,116,139,0.25); color: #94a3b8; }
+    .lvl-info { background: var(--brand-dim); border-color: var(--brand-bd); color: var(--b300); }
+    .lvl-warning { background: var(--amber-bg); border-color: var(--amber-bd); color: var(--amber); }
+    .lvl-error { background: var(--rose-bg); border-color: var(--rose-bd); color: var(--rose); }
+    .lvl-critical { background: rgba(244,63,94,0.22); border-color: rgba(244,63,94,0.50); color: #fecdd3; }
+
+    .status-badge {
+      display: inline-flex; align-items: center; border-radius: var(--r-pill);
+      border: 1px solid; padding: 1px 8px; font-size: 11px; font-weight: 700;
+    }
+    .s2xx { background: var(--brand-dim); border-color: var(--brand-bd); color: #6ee7b7; }
+    .s3xx { background: var(--blue-bg); border-color: var(--blue-bd); color: var(--blue); }
+    .s4xx { background: var(--amber-bg); border-color: var(--amber-bd); color: var(--amber); }
+    .s5xx { background: var(--rose-bg); border-color: var(--rose-bd); color: var(--rose); }
+    .snull { background: rgba(255,255,255,0.04); border-color: var(--border); color: var(--text-3); }
+
+    .chip {
+      display: inline-flex; align-items: center; gap: 5px;
+      border-radius: var(--r-pill); border: 1px solid var(--border);
+      background: var(--bg-2); padding: 3px 10px; font-size: 12px; color: var(--text-2);
+    }
+    .chip-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+    .chip-green { border-color: var(--brand-bd); background: var(--brand-dim); color: var(--b300); }
+    .chip-violet { border-color: var(--violet-bd); background: var(--violet-bg); color: var(--violet); }
+
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      border-radius: var(--r-pill); padding: 7px 16px; font-size: 13px; font-weight: 600;
+      cursor: pointer; border: 1px solid; white-space: nowrap; font-family: inherit;
+    }
+    .btn-primary { background: var(--brand); border-color: var(--brand); color: #fff; }
+    .btn-ghost { background: transparent; border-color: var(--border); color: var(--text-2); }
+    .btn-xs { padding: 4px 10px; font-size: 12px; }
+
+    .field { display: flex; flex-direction: column; gap: 5px; }
+    .field-label { font-size: 11px; font-weight: 600; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.08em; }
+    .input, .select {
+      background: var(--bg-1); border: 1px solid var(--border); border-radius: var(--r-sm);
+      padding: 0 12px; height: 36px; color: var(--text); font-size: 12px; outline: none; width: 100%;
+    }
+    .input:focus, .select:focus { border-color: var(--brand-bd); }
+    .select option { background: #1a1f1d; color: var(--text); }
+
+    .toggle-wrap { display: flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; }
+    .toggle-label { font-size: 12px; color: var(--text-2); white-space: nowrap; }
+    .toggle {
+      width: 34px; height: 18px; border-radius: 99px; background: rgba(255,255,255,0.08);
+      border: 1px solid var(--border); position: relative;
+    }
+    .toggle::after {
+      content: ''; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px;
+      border-radius: 50%; background: var(--text-3); transition: transform .2s;
+    }
+    .toggle.on { background: var(--brand); border-color: var(--brand); }
+    .toggle.on::after { transform: translateX(16px); background: #fff; }
+
+    #topbar {
+      border-bottom: 1px solid var(--border); background: rgba(11,15,14,0.90);
+      backdrop-filter: blur(12px); position: sticky; top: 0; z-index: 50; padding: 0 24px;
+    }
+    .topbar-inner {
+      max-width: 1600px; margin: 0 auto; display: flex; align-items: center;
+      justify-content: space-between; height: 56px; gap: 16px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-icon {
+      width: 28px; height: 28px; border-radius: 8px; background: var(--brand);
+      display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 800;
+    }
+    .brand-name { font-size: 14px; font-weight: 700; }
+    .brand-sub { font-size: 12px; color: var(--text-3); }
+    .service-chips { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    #content {
+      max-width: 1600px; margin: 0 auto; padding: 20px 24px;
+      display: flex; flex-direction: column; gap: 16px;
+    }
+
+    #stats-row { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; }
+    .stat-card {
+      background: var(--bg-2); border: 1px solid var(--border);
+      border-radius: var(--r-card); padding: 14px 18px; display: flex; flex-direction: column; gap: 6px;
+    }
+    .stat-label { font-size: 11px; font-weight: 600; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.10em; }
+    .stat-value { font-size: 24px; font-weight: 800; line-height: 1; }
+    .stat-value.red { color: var(--rose); }
+    .stat-value.amber { color: var(--amber); }
+    .stat-value.violet { color: var(--violet); }
+    .stat-sub { font-size: 11px; color: var(--text-3); }
+
+    #filters-bar { background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--r-card); padding: 14px 16px; }
+    .filters-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; gap: 12px; }
+    .filters-title { font-size: 12px; font-weight: 700; color: var(--text-2); text-transform: uppercase; letter-spacing: 0.12em; }
+    .filters-meta { display: flex; align-items: center; gap: 8px; }
+    .filter-count-badge {
+      border-radius: var(--r-pill); border: 1px solid var(--brand-bd); background: var(--brand-dim);
+      padding: 2px 9px; font-size: 11px; font-weight: 700; color: var(--b300);
+    }
+    .filters-grid { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr 1fr 1fr; gap: 10px; }
+    .filters-row2 { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr auto auto auto; gap: 10px; margin-top: 10px; align-items: end; }
+
+    #timeline-panel {
+      background: #0d1512; border: 1px solid var(--brand-bd); border-radius: var(--r-card);
+      padding: 16px; display: none;
+    }
+    #timeline-panel.visible { display: block; }
+    .timeline-topbar { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 14px; gap: 12px; }
+    .timeline-rid { font-size: 12px; color: var(--text-2); margin-top: 4px; }
+    .tl-rows { display: flex; flex-direction: column; gap: 6px; }
+    .tl-row {
+      display: grid; grid-template-columns: 220px 1fr auto auto; align-items: center; gap: 10px;
+      border-radius: 12px; border: 1px solid var(--border); background: rgba(255,255,255,0.02);
+      padding: 9px 12px; color: var(--text); cursor: pointer;
+    }
+
+    #main-split { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 16px; align-items: start; }
+
+    #table-panel, #detail-panel {
+      background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--r-card); overflow: hidden;
+    }
+    #detail-panel { position: sticky; top: 72px; }
+
+    .table-header, .detail-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 14px 16px; border-bottom: 1px solid var(--border);
+    }
+    .table-title, .detail-title { font-size: 14px; font-weight: 700; }
+    .table-count, .detail-line-no { font-size: 12px; color: var(--text-3); }
+
+    .table-scroll-wrap { overflow-x: auto; max-height: 600px; overflow-y: auto; }
+    table { width: 100%; border-collapse: collapse; min-width: 1250px; }
+    thead th {
+      position: sticky; top: 0; z-index: 5; background: rgba(11,15,14,0.97);
+      padding: 8px 12px; text-align: left; font-size: 10px; font-weight: 700;
+      text-transform: uppercase; letter-spacing: 0.10em; color: var(--text-3); border-bottom: 1px solid var(--border);
+    }
+    tbody tr { border-bottom: 1px solid rgba(255,255,255,0.04); cursor: pointer; }
+    tbody tr:hover { background: rgba(255,255,255,0.03); }
+    tbody tr.row-selected { background: rgba(16,185,129,0.07); outline: 1px solid rgba(16,185,129,0.20); outline-offset: -1px; }
+    td { padding: 9px 12px; font-size: 12px; color: var(--text-2); white-space: nowrap; }
+    .td-ts { color: var(--text-3); }
+    .td-msg { max-width: 320px; overflow: hidden; text-overflow: ellipsis; color: var(--text); font-weight: 500; }
+    .td-path { max-width: 240px; overflow: hidden; text-overflow: ellipsis; }
+    .rid-link { color: var(--b300); cursor: pointer; }
+
+    .empty-state {
+      text-align: center; padding: 56px 24px; color: var(--text-3);
+      display: flex; flex-direction: column; gap: 8px; align-items: center;
+    }
+
+    .detail-body { padding: 14px 16px; overflow-y: auto; max-height: calc(100vh - 210px); display: flex; flex-direction: column; gap: 12px; }
+    .dsec { border: 1px solid var(--border); border-radius: 14px; background: rgba(255,255,255,0.02); overflow: hidden; }
+    .dsec-label {
+      padding: 7px 12px; border-bottom: 1px solid var(--border);
+      font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.12em; color: var(--text-3);
+    }
+    .dsec-body { padding: 10px 12px; }
+    .dpre { font-size: 12px; color: var(--text); line-height: 1.6; white-space: pre-wrap; word-break: break-word; }
+    .dmeta { font-size: 11px; display: flex; flex-direction: column; gap: 4px; }
+    .dmeta-row { display: flex; gap: 8px; }
+    .dmeta-k { color: var(--text-3); min-width: 120px; }
+    .dmeta-v { color: var(--b200); word-break: break-all; }
+    .dextra-row { display: flex; gap: 8px; padding: 4px 0; border-top: 1px solid rgba(255,255,255,0.04); font-size: 11px; }
+    .dextra-row:first-child { border-top: none; }
+    .dextra-k { color: var(--b300); min-width: 120px; }
+    .dextra-v { color: var(--text-2); word-break: break-all; }
+    .stack-pre { font-size: 11px; color: #fecdd3; background: rgba(244,63,94,0.06); border-radius: 10px; padding: 10px; max-height: 180px; overflow-y: auto; white-space: pre; }
+
+    #footer {
+      border-top: 1px solid var(--border); padding: 10px 24px; display: flex; align-items: center;
+      justify-content: space-between; font-size: 11px; color: var(--text-3); background: rgba(11,15,14,0.6); gap: 16px; flex-wrap: wrap;
+    }
+    .footer-group { display: flex; align-items: center; gap: 14px; }
+
+    @media (max-width: 1400px) {
+      #stats-row { grid-template-columns: repeat(3, 1fr); }
+      .filters-grid { grid-template-columns: 1fr 1fr 1fr; }
+      .filters-row2 { grid-template-columns: 1fr 1fr 1fr 1fr; }
+      #main-split { grid-template-columns: 1fr; }
+      #detail-panel { position: static; }
+    }
+
+    @media (max-width: 920px) {
+      #stats-row { grid-template-columns: repeat(2, 1fr); }
+      .filters-grid, .filters-row2 { grid-template-columns: 1fr 1fr; }
+      .topbar-inner { height: auto; padding: 10px 0; flex-direction: column; align-items: flex-start; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- HEADER -->
+<nav id="topbar">
+  <div class="topbar-inner">
+    <div class="brand">
+      <div class="brand-icon">f</div>
+      <span class="brand-name mono">fastapi-logview</span>
+      <span class="brand-sub">FastAPI structured log viewer</span>
+    </div>
+
+    <div class="service-chips">
+      <span class="chip mono" id="chip-service">service: —</span>
+      <span class="chip chip-green mono" id="chip-env">env: —</span>
+      <span class="chip chip-violet mono" id="chip-file">file: —</span>
+      <span class="chip mono" id="chip-date">date: —</span>
+      <span class="chip mono" id="chip-tz">tz: UTC</span>
+    </div>
+
+    <div>
+      <button class="btn btn-ghost btn-xs" id="btn-refresh">Refresh</button>
+    </div>
+  </div>
+</nav>
+
+<div id="content">
+  <!-- STATS -->
+  <div id="stats-row">
+    <div class="stat-card"><span class="stat-label">Total Logs</span><span class="stat-value mono" id="stat-total">—</span><span class="stat-sub">selected scope</span></div>
+    <div class="stat-card"><span class="stat-label">Errors</span><span class="stat-value red mono" id="stat-errors">—</span><span class="stat-sub">ERROR + CRITICAL</span></div>
+    <div class="stat-card"><span class="stat-label">Warnings</span><span class="stat-value amber mono" id="stat-warnings">—</span><span class="stat-sub">WARNING</span></div>
+    <div class="stat-card"><span class="stat-label">Unique Requests</span><span class="stat-value violet mono" id="stat-requests">—</span><span class="stat-sub">distinct request_id</span></div>
+    <div class="stat-card"><span class="stat-label">Active File</span><span class="stat-value mono" style="font-size:14px;" id="stat-file">—</span><span class="stat-sub">log source</span></div>
+    <div class="stat-card"><span class="stat-label">Display TZ</span><span class="stat-value mono" style="font-size:16px;" id="stat-tz">UTC</span><span class="stat-sub">visible timestamp timezone</span></div>
+  </div>
+
+  <!-- FILTROS -->
+  <div id="filters-bar">
+    <div class="filters-header">
+      <span class="filters-title">Filters</span>
+      <div class="filters-meta">
+        <span class="filter-count-badge mono" id="filter-count">0 active</span>
+        <span class="mono" id="results-count">0 results</span>
+        <button class="btn btn-ghost btn-xs" id="btn-clear">Clear</button>
+      </div>
+    </div>
+
+    <div class="filters-grid">
+      <div class="field"><label class="field-label">Search</label><input id="f-search" class="input" type="text" placeholder="message, path, logger, extra" /></div>
+      <div class="field"><label class="field-label">request_id</label><input id="f-request-id" class="input mono" type="text" placeholder="req-..." /></div>
+      <div class="field"><label class="field-label">trace_id</label><input id="f-trace-id" class="input mono" type="text" placeholder="trace-..." /></div>
+      <div class="field"><label class="field-label">user_id</label><input id="f-user-id" class="input mono" type="text" placeholder="user" /></div>
+      <div class="field"><label class="field-label">Level</label>
+        <select id="f-level" class="select mono">
+          <option value="">All</option><option value="DEBUG">DEBUG</option><option value="INFO">INFO</option><option value="WARNING">WARNING</option><option value="ERROR">ERROR</option><option value="CRITICAL">CRITICAL</option>
+        </select>
+      </div>
+      <div class="field"><label class="field-label">File</label>
+        <select id="f-file" class="select mono"><option value="">All files</option></select>
+      </div>
+    </div>
+
+    <div class="filters-row2">
+      <div class="field"><label class="field-label">Date</label><input id="f-date" class="input mono" type="date" /></div>
+      <div class="field"><label class="field-label">Status Code</label>
+        <select id="f-status" class="select mono"><option value="">All</option><option value="2xx">2xx</option><option value="3xx">3xx</option><option value="4xx">4xx</option><option value="5xx">5xx</option></select>
+      </div>
+      <div class="field"><label class="field-label">Min Duration (ms)</label><input id="f-min-duration" class="input mono" type="number" min="0" placeholder="0" /></div>
+      <div class="field"><label class="field-label">Source</label>
+        <select id="f-source" class="select mono">
+          <option value="app" selected>App</option>
+          <option value="all">All</option>
+          <option value="viewer">Viewer</option>
+        </select>
+      </div>
+      <label class="toggle-wrap"><div id="tog-errors" class="toggle"></div><span class="toggle-label">Solo errores</span></label>
+      <label class="toggle-wrap"><div id="tog-anomalies" class="toggle"></div><span class="toggle-label">Solo anomalías</span></label>
+      <button class="btn btn-primary btn-xs" id="btn-apply">Apply</button>
+    </div>
+  </div>
+
+  <!-- TIMELINE / REQUEST FOCUS -->
+  <div id="timeline-panel">
+    <div class="timeline-topbar">
+      <div>
+        <div class="chip chip-green mono">Request Flow</div>
+        <p class="timeline-rid mono" id="timeline-rid">request_id: —</p>
+        <p class="timeline-rid mono" id="timeline-meta">0 events</p>
+      </div>
+      <button class="btn btn-ghost btn-xs" id="btn-close-timeline">Close</button>
+    </div>
+    <div id="timeline-rows" class="tl-rows"></div>
+  </div>
+
+  <div id="main-split">
+    <!-- TABLA -->
+    <div id="table-panel">
+      <div class="table-header">
+        <span class="table-title">Events</span>
+        <span class="table-count mono" id="table-count">0 rows</span>
+      </div>
+
+      <div class="table-scroll-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>timestamp_display</th>
+              <th>level</th>
+              <th>logger_name</th>
+              <th>message</th>
+              <th>request_id</th>
+              <th>trace_id</th>
+              <th>user_id</th>
+              <th>method</th>
+              <th>path</th>
+              <th>status_code</th>
+              <th>duration_ms</th>
+              <th>source</th>
+            </tr>
+          </thead>
+          <tbody id="tbody-events"></tbody>
+        </table>
+        <div id="table-empty" class="empty-state" style="display:none;">
+          <div style="font-size:32px;opacity:0.5;">⌁</div>
+          <div>No logs to display</div>
+          <div class="mono">Adjust filters or wait for new events.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- PANEL DETALLE -->
+    <div id="detail-panel">
+      <div class="detail-header">
+        <span class="detail-title">Event Detail</span>
+        <span class="detail-line-no mono" id="detail-line">—</span>
+      </div>
+      <div class="detail-body" id="detail-body">
+        <div class="empty-state" style="padding:36px 16px;">
+          <div style="font-size:24px;opacity:0.4;">▦</div>
+          <div>Select a log row to inspect its context.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="footer">
+  <div class="footer-group mono">
+    <span>fastapi-logview viewer</span>
+    <span id="footer-file">file: —</span>
+    <span id="footer-rendered">0 rendered</span>
+  </div>
+  <div class="footer-group mono">
+    <span id="footer-updated">updated: —</span>
+    <span id="footer-mode">mode: api</span>
+    <span id="footer-tz">tz: UTC</span>
+  </div>
+</div>
+
+<script>
+  const mountPath = "__MOUNT_PATH__";
+  const API = {
+    files: `${mountPath}/api/files`,
+    stats: `${mountPath}/api/stats`,
+    events: `${mountPath}/api/events`,
+    request: (rid) => `${mountPath}/api/requests/${encodeURIComponent(rid)}`,
+  };
+
+  const MOCK_FALLBACK = {
+    files: {
+      items: [
+        { name: "2026-03-07.log", size_bytes: 218331, modified_at: "2026-03-07T20:41:10.000000Z" },
+        { name: "2026-03-06.log", size_bytes: 194200, modified_at: "2026-03-06T23:58:01.000000Z" }
+      ],
+      count: 2,
+      display_timezone: "America/Mexico_City"
+    },
+    stats: {
+      total_events: 18,
+      by_level: { INFO: 11, WARNING: 3, ERROR: 3, CRITICAL: 1 },
+      unique_request_ids: 6,
+      unique_trace_ids: 4,
+      unique_user_ids: 3,
+      display_timezone: "America/Mexico_City",
+      source_applied: "app"
+    },
+    events: {
+      items: [
+        {
+          event_id: "evt-1",
+          timestamp: "2026-03-07T20:33:54.661959Z",
+          timestamp_utc: "2026-03-07T20:33:54.661959Z",
+          timestamp_display: "2026-03-07T14:33:54.661959-06:00",
+          display_timezone: "America/Mexico_City",
+          level: "ERROR",
+          logger_name: "payments",
+          message: "payment failed",
+          request_id: "req_7f2f8",
+          trace_id: "trace_0192",
+          user_id: 12,
+          service_name: "payments-api",
+          environment: "dev",
+          method: "POST",
+          path: "/payments/charge",
+          status_code: 502,
+          duration_ms: 981.2,
+          extra: { payment_id: "pay_123", amount: 500, provider: "stripe" },
+          stacktrace: "Traceback...",
+          line_number: 88,
+          file_name: "2026-03-07.log"
+        },
+        {
+          event_id: "evt-2",
+          timestamp: "2026-03-07T20:33:53.361959Z",
+          timestamp_utc: "2026-03-07T20:33:53.361959Z",
+          timestamp_display: "2026-03-07T14:33:53.361959-06:00",
+          display_timezone: "America/Mexico_City",
+          level: "INFO",
+          logger_name: "fastapi.request",
+          message: "HTTP request completed",
+          request_id: "req_7f2f8",
+          trace_id: "trace_0192",
+          user_id: 12,
+          service_name: "payments-api",
+          environment: "dev",
+          method: "POST",
+          path: "/payments/charge",
+          status_code: 200,
+          duration_ms: 82.4,
+          extra: {},
+          stacktrace: null,
+          line_number: 77,
+          file_name: "2026-03-07.log"
+        },
+        {
+          event_id: "evt-3",
+          timestamp: "2026-03-07T20:35:11.111959Z",
+          timestamp_utc: "2026-03-07T20:35:11.111959Z",
+          timestamp_display: "2026-03-07T14:35:11.111959-06:00",
+          display_timezone: "America/Mexico_City",
+          level: "WARNING",
+          logger_name: "app.topology",
+          message: "topology provider latency above threshold",
+          request_id: "req_9182x",
+          trace_id: null,
+          user_id: null,
+          service_name: "payments-api",
+          environment: "dev",
+          method: null,
+          path: null,
+          status_code: null,
+          duration_ms: 665,
+          extra: { provider: "maps", threshold_ms: 500 },
+          stacktrace: null,
+          line_number: 101,
+          file_name: "2026-03-07.log"
+        }
+      ],
+      count: 3,
+      display_timezone: "America/Mexico_City",
+      source_applied: "app"
+    }
+  };
+
+  const state = {
+    allEvents: [],
+    visibleEvents: [],
+    selectedEventId: null,
+    activeRequestId: null,
+    activeFile: "",
+    displayTimezone: "UTC",
+    serviceName: "—",
+    environment: "—",
+    mode: "api",
+    activeSource: "app",
+    toggles: { onlyErrors: false, onlyAnomalies: false },
+    files: [],
+  };
+
+  function q(id) { return document.getElementById(id); }
+
+  function escapeHtml(value) {
+    if (value === null || value === undefined) return "";
+    return String(value)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/\"/g, "&quot;")
+      .replace(/'/g, "&#039;");
+  }
+
+  function levelClass(level) {
+    return {
+      DEBUG: "lvl-debug", INFO: "lvl-info", WARNING: "lvl-warning", ERROR: "lvl-error", CRITICAL: "lvl-critical"
+    }[String(level || "").toUpperCase()] || "lvl-info";
+  }
+
+  function statusClass(code) {
+    if (code === null || code === undefined) return "snull";
+    if (code < 300) return "s2xx";
+    if (code < 400) return "s3xx";
+    if (code < 500) return "s4xx";
+    return "s5xx";
+  }
+
+  function formatTimestampHuman(value) {
+    if (!value) return "—";
+    const match = String(value).match(/^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}:\d{2})/);
+    if (match) return `${match[1]} ${match[2]}`;
+    const parsed = new Date(value);
+    if (Number.isNaN(parsed.getTime())) return String(value);
+    const y = parsed.getFullYear();
+    const m = String(parsed.getMonth() + 1).padStart(2, "0");
+    const d = String(parsed.getDate()).padStart(2, "0");
+    const hh = String(parsed.getHours()).padStart(2, "0");
+    const mm = String(parsed.getMinutes()).padStart(2, "0");
+    const ss = String(parsed.getSeconds()).padStart(2, "0");
+    return `${y}-${m}-${d} ${hh}:${mm}:${ss}`;
+  }
+
+  function toEvent(raw) {
+    return {
+      ...raw,
+      event_id: raw.event_id || `${raw.file_name || "file"}:${raw.line_number || "0"}`,
+      timestamp_display: raw.timestamp_display || raw.timestamp || "",
+      timestamp_utc: raw.timestamp_utc || raw.timestamp || "",
+      display_timezone: raw.display_timezone || state.displayTimezone || "UTC",
+      source: raw.source || (String(raw.path || "").startsWith("/logs") ? "viewer" : "app"),
+      timestamp_human: formatTimestampHuman(raw.timestamp_display || raw.timestamp || ""),
+      extra: raw.extra || {},
+    };
+  }
+
+  function isAnomaly(event) {
+    const level = String(event.level || "").toUpperCase();
+    return level === "ERROR" || level === "CRITICAL" || (event.status_code || 0) >= 500 || (event.duration_ms || 0) > 800;
+  }
+
+  async function fetchJson(url) {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return response.json();
+  }
+
+  function paramsFromFilters() {
+    const params = new URLSearchParams();
+    const file = q("f-file").value.trim();
+    const search = q("f-search").value.trim();
+    const requestId = q("f-request-id").value.trim();
+    const traceId = q("f-trace-id").value.trim();
+    const userId = q("f-user-id").value.trim();
+    const level = q("f-level").value.trim();
+    const source = q("f-source").value.trim() || "app";
+
+    if (file) params.set("file", file);
+    if (search) params.set("search", search);
+    if (requestId) params.set("request_id", requestId);
+    if (traceId) params.set("trace_id", traceId);
+    if (userId) params.set("user_id", userId);
+    if (level) params.set("level", level);
+    params.set("source", source);
+    params.set("limit", "1000");
+    return params;
+  }
+
+  function applyClientFilters(events) {
+    const status = q("f-status").value.trim();
+    const minDuration = Number(q("f-min-duration").value || 0);
+    return events.filter((event) => {
+      if (status) {
+        const code = Number(event.status_code || 0);
+        if (status === "2xx" && (code < 200 || code >= 300)) return false;
+        if (status === "3xx" && (code < 300 || code >= 400)) return false;
+        if (status === "4xx" && (code < 400 || code >= 500)) return false;
+        if (status === "5xx" && code < 500) return false;
+      }
+      if (minDuration > 0 && Number(event.duration_ms || 0) < minDuration) return false;
+      if (state.toggles.onlyErrors && !["ERROR", "CRITICAL"].includes(String(event.level || "").toUpperCase())) return false;
+      if (state.toggles.onlyAnomalies && !isAnomaly(event)) return false;
+      return true;
+    });
+  }
+
+  function renderHeaderMeta() {
+    q("chip-service").textContent = `service: ${state.serviceName || "—"}`;
+    q("chip-env").textContent = `env: ${state.environment || "—"}`;
+    q("chip-file").textContent = `file: ${state.activeFile || "all"}`;
+    q("chip-date").textContent = `date: ${state.activeFile ? state.activeFile.replace(".log", "") : "all"}`;
+    q("chip-tz").textContent = `tz: ${state.displayTimezone}`;
+
+    q("stat-file").textContent = state.activeFile || "all";
+    q("stat-tz").textContent = state.displayTimezone;
+
+    q("footer-file").textContent = `file: ${state.activeFile || "all"}`;
+    q("footer-tz").textContent = `tz: ${state.displayTimezone}`;
+    q("footer-mode").textContent = `mode: ${state.mode}/${state.activeSource}`;
+  }
+
+  function renderStats(stats, visible) {
+    const byLevel = stats.by_level || {};
+    const errors = Number(byLevel.ERROR || 0) + Number(byLevel.CRITICAL || 0);
+    const warnings = Number(byLevel.WARNING || 0);
+
+    q("stat-total").textContent = String(stats.total_events ?? visible.length ?? 0);
+    q("stat-errors").textContent = String(errors);
+    q("stat-warnings").textContent = String(warnings);
+    q("stat-requests").textContent = String(stats.unique_request_ids ?? 0);
+  }
+
+  function renderTable(events) {
+    const tbody = q("tbody-events");
+    const empty = q("table-empty");
+
+    q("table-count").textContent = `${events.length} rows`;
+    q("results-count").textContent = `${events.length} results`;
+    q("footer-rendered").textContent = `${events.length} rendered`;
+
+    if (!events.length) {
+      tbody.innerHTML = "";
+      empty.style.display = "flex";
+      return;
+    }
+
+    empty.style.display = "none";
+    tbody.innerHTML = events.map((event) => {
+      const selectedCls = state.selectedEventId === event.event_id ? "row-selected" : "";
+      const rid = event.request_id
+        ? `<span class="rid-link mono" data-rid="${escapeHtml(event.request_id)}">${escapeHtml(event.request_id.slice(0, 8))}…${escapeHtml(event.request_id.slice(-4))}</span>`
+        : '<span style="color:var(--text-3)">—</span>';
+
+      return `
+        <tr class="${selectedCls}" data-event-id="${escapeHtml(event.event_id)}">
+          <td class="td-ts mono" title="${escapeHtml(event.timestamp_display || event.timestamp_utc || event.timestamp || "—")}">${escapeHtml(event.timestamp_human || "—")}</td>
+          <td><span class="level-badge ${levelClass(event.level)}">${escapeHtml(event.level || "INFO")}</span></td>
+          <td class="mono">${escapeHtml(event.logger_name || "—")}</td>
+          <td class="td-msg" title="${escapeHtml(event.message || "")}">${escapeHtml(event.message || "—")}</td>
+          <td>${rid}</td>
+          <td class="mono">${escapeHtml(event.trace_id ?? "—")}</td>
+          <td class="mono">${escapeHtml(event.user_id ?? "—")}</td>
+          <td class="mono">${escapeHtml(event.method ?? "—")}</td>
+          <td class="td-path mono" title="${escapeHtml(event.path || "")}">${escapeHtml(event.path ?? "—")}</td>
+          <td>${event.status_code ? `<span class="status-badge ${statusClass(Number(event.status_code))}">${escapeHtml(event.status_code)}</span>` : '<span style="color:var(--text-3)">—</span>'}</td>
+          <td class="mono">${event.duration_ms != null ? `${escapeHtml(event.duration_ms)} ms` : "—"}</td>
+          <td class="mono"><span class="status-badge ${event.source === "viewer" ? "s4xx" : "s2xx"}">${escapeHtml(event.source || "app")}</span></td>
+        </tr>`;
+    }).join("");
+
+    tbody.querySelectorAll("tr[data-event-id]").forEach((row) => {
+      row.addEventListener("click", () => {
+        const eventId = row.getAttribute("data-event-id");
+        selectEvent(eventId);
+      });
+    });
+
+    tbody.querySelectorAll("[data-rid]").forEach((el) => {
+      el.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        focusRequest(el.getAttribute("data-rid"));
+      });
+    });
+  }
+
+  function renderDetail(event) {
+    const body = q("detail-body");
+
+    if (!event) {
+      q("detail-line").textContent = "—";
+      body.innerHTML = `
+        <div class="empty-state" style="padding:36px 16px;">
+          <div style="font-size:24px;opacity:0.4;">▦</div>
+          <div>Select a log row to inspect its context.</div>
+        </div>`;
+      return;
+    }
+
+    q("detail-line").textContent = `${event.file_name || "file"}:${event.line_number || "—"}`;
+    const extra = event.extra && Object.keys(event.extra).length
+      ? Object.entries(event.extra).map(([k, v]) => `<div class="dextra-row"><span class="dextra-k mono">${escapeHtml(k)}</span><span class="dextra-v mono">${escapeHtml(typeof v === "object" ? JSON.stringify(v) : v)}</span></div>`).join("")
+      : '<span style="color:var(--text-3)">No extra fields</span>';
+
+    body.innerHTML = `
+      <div class="dsec"><div class="dsec-label">Message</div><div class="dsec-body"><pre class="dpre mono">${escapeHtml(event.message || "")}</pre></div></div>
+      <div class="dsec"><div class="dsec-label">Time</div><div class="dsec-body dmeta mono">
+        <div class="dmeta-row"><span class="dmeta-k">display_time_human</span><span class="dmeta-v">${escapeHtml(event.timestamp_human || "—")}</span></div>
+        <div class="dmeta-row"><span class="dmeta-k">timestamp_display_raw</span><span class="dmeta-v">${escapeHtml(event.timestamp_display || "—")}</span></div>
+        <div class="dmeta-row"><span class="dmeta-k">timestamp_utc_raw</span><span class="dmeta-v">${escapeHtml(event.timestamp_utc || event.timestamp || "—")}</span></div>
+        <div class="dmeta-row"><span class="dmeta-k">display_timezone</span><span class="dmeta-v">${escapeHtml(event.display_timezone || state.displayTimezone)}</span></div>
+      </div></div>
+      <div class="dsec"><div class="dsec-label">Identity & Context</div><div class="dsec-body dmeta mono">
+        <div class="dmeta-row"><span class="dmeta-k">request_id</span><span class="dmeta-v">${escapeHtml(event.request_id ?? "—")}</span></div>
+        <div class="dmeta-row"><span class="dmeta-k">trace_id</span><span class="dmeta-v">${escapeHtml(event.trace_id ?? "—")}</span></div>
+        <div class="dmeta-row"><span class="dmeta-k">user_id</span><span class="dmeta-v">${escapeHtml(event.user_id ?? "—")}</span></div>
+        <div class="dmeta-row"><span class="dmeta-k">service_name</span><span class="dmeta-v">${escapeHtml(event.service_name ?? "—")}</span></div>
+        <div class="dmeta-row"><span class="dmeta-k">environment</span><span class="dmeta-v">${escapeHtml(event.environment ?? "—")}</span></div>
+        <div class="dmeta-row"><span class="dmeta-k">logger_name</span><span class="dmeta-v">${escapeHtml(event.logger_name ?? "—")}</span></div>
+        <div class="dmeta-row"><span class="dmeta-k">level</span><span class="dmeta-v">${escapeHtml(event.level ?? "—")}</span></div>
+        <div class="dmeta-row"><span class="dmeta-k">source</span><span class="dmeta-v">${escapeHtml(event.source ?? "app")}</span></div>
+      </div></div>
+      <div class="dsec"><div class="dsec-label">HTTP</div><div class="dsec-body dmeta mono">
+        <div class="dmeta-row"><span class="dmeta-k">method</span><span class="dmeta-v">${escapeHtml(event.method ?? "—")}</span></div>
+        <div class="dmeta-row"><span class="dmeta-k">path</span><span class="dmeta-v">${escapeHtml(event.path ?? "—")}</span></div>
+        <div class="dmeta-row"><span class="dmeta-k">status_code</span><span class="dmeta-v">${escapeHtml(event.status_code ?? "—")}</span></div>
+        <div class="dmeta-row"><span class="dmeta-k">duration_ms</span><span class="dmeta-v">${event.duration_ms != null ? `${escapeHtml(event.duration_ms)} ms` : "—"}</span></div>
+      </div></div>
+      <div class="dsec"><div class="dsec-label">Extra</div><div class="dsec-body">${extra}</div></div>
+      ${event.stacktrace ? `<div class="dsec"><div class="dsec-label">Stacktrace</div><div class="dsec-body"><pre class="stack-pre mono">${escapeHtml(event.stacktrace)}</pre></div></div>` : ""}
+      ${event.request_id ? `<button class="btn btn-ghost btn-xs" id="btn-focus-selected">Request focus</button>` : ""}
+    `;
+
+    const btnFocus = q("btn-focus-selected");
+    if (btnFocus) {
+      btnFocus.addEventListener("click", () => focusRequest(event.request_id));
+    }
+  }
+
+  async function focusRequest(requestId) {
+    if (!requestId) return;
+    state.activeRequestId = requestId;
+    q("timeline-rid").textContent = `request_id: ${requestId}`;
+    q("timeline-panel").classList.add("visible");
+
+    let payload;
+    try {
+      const params = new URLSearchParams();
+      if (state.activeFile) params.set("file", state.activeFile);
+      params.set("source", state.activeSource);
+      payload = await fetchJson(`${API.request(requestId)}?${params.toString()}`);
+      state.mode = "api";
+    } catch (_) {
+      payload = {
+        items: state.allEvents.filter((event) => event.request_id === requestId),
+        count: state.allEvents.filter((event) => event.request_id === requestId).length,
+        display_timezone: state.displayTimezone,
+      };
+      state.mode = "mock";
+    }
+
+    const items = (payload.items || []).map(toEvent).sort((a, b) => {
+      const aTime = new Date(a.timestamp_utc || a.timestamp || 0).getTime();
+      const bTime = new Date(b.timestamp_utc || b.timestamp || 0).getTime();
+      return aTime - bTime;
+    });
+
+    q("timeline-meta").textContent = `${items.length} events · tz ${payload.display_timezone || state.displayTimezone}`;
+
+    q("timeline-rows").innerHTML = items.length
+      ? items.map((event) => `
+          <button class="tl-row" data-tl-event-id="${escapeHtml(event.event_id)}">
+            <span class="mono" style="color:var(--text-3)" title="${escapeHtml(event.timestamp_display || event.timestamp_utc || "—")}">${escapeHtml(event.timestamp_human || "—")}</span>
+            <span style="text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(event.message || "—")}</span>
+            ${event.status_code ? `<span class="status-badge ${statusClass(Number(event.status_code))}">${escapeHtml(event.status_code)}</span>` : "<span></span>"}
+            <span class="mono" style="color:var(--text-2)">${event.duration_ms != null ? `${escapeHtml(event.duration_ms)} ms` : "—"}</span>
+          </button>`).join("")
+      : `<div class="empty-state" style="padding:24px;"><div>No request flow found.</div></div>`;
+
+    q("timeline-rows").querySelectorAll("[data-tl-event-id]").forEach((node) => {
+      node.addEventListener("click", () => selectEvent(node.getAttribute("data-tl-event-id")));
+    });
+
+    renderHeaderMeta();
+  }
+
+  function closeTimeline() {
+    state.activeRequestId = null;
+    q("timeline-panel").classList.remove("visible");
+    q("timeline-rows").innerHTML = "";
+  }
+
+  function countActiveFilters() {
+    const checks = [
+      q("f-search").value.trim(),
+      q("f-request-id").value.trim(),
+      q("f-trace-id").value.trim(),
+      q("f-user-id").value.trim(),
+      q("f-level").value.trim(),
+      q("f-file").value.trim(),
+      q("f-date").value.trim(),
+      q("f-status").value.trim(),
+      q("f-min-duration").value.trim(),
+      q("f-source").value.trim() !== "app",
+      state.toggles.onlyErrors,
+      state.toggles.onlyAnomalies,
+    ];
+    return checks.filter(Boolean).length;
+  }
+
+  function syncDateAndFile() {
+    const dateVal = q("f-date").value;
+    if (!dateVal) return;
+    const guessed = `${dateVal}.log`;
+    const exists = state.files.find((file) => file.name === guessed);
+    if (exists) q("f-file").value = guessed;
+  }
+
+  function updateFileSelector(files) {
+    const select = q("f-file");
+    const current = select.value;
+    select.innerHTML = '<option value="">All files</option>' + files.map((file) => `<option value="${escapeHtml(file.name)}">${escapeHtml(file.name)}</option>`).join("");
+    if (current && files.some((f) => f.name === current)) {
+      select.value = current;
+    }
+  }
+
+  async function loadFiles() {
+    try {
+      const payload = await fetchJson(API.files);
+      state.files = payload.items || [];
+      state.displayTimezone = payload.display_timezone || state.displayTimezone;
+      state.mode = "api";
+      return payload;
+    } catch (_) {
+      state.files = MOCK_FALLBACK.files.items;
+      state.displayTimezone = MOCK_FALLBACK.files.display_timezone;
+      state.mode = "mock";
+      return MOCK_FALLBACK.files;
+    }
+  }
+
+  async function loadStats() {
+    const params = new URLSearchParams();
+    if (state.activeFile) params.set("file", state.activeFile);
+    params.set("source", state.activeSource);
+
+    try {
+      const payload = await fetchJson(`${API.stats}?${params.toString()}`);
+      state.displayTimezone = payload.display_timezone || state.displayTimezone;
+      state.activeSource = payload.source_applied || state.activeSource;
+      state.mode = "api";
+      return payload;
+    } catch (_) {
+      state.mode = "mock";
+      return MOCK_FALLBACK.stats;
+    }
+  }
+
+  async function loadEvents() {
+    const params = paramsFromFilters();
+    state.activeFile = params.get("file") || "";
+    state.activeSource = params.get("source") || "app";
+
+    let payload;
+    try {
+      payload = await fetchJson(`${API.events}?${params.toString()}`);
+      state.mode = "api";
+    } catch (_) {
+      payload = MOCK_FALLBACK.events;
+      state.mode = "mock";
+    }
+
+    state.displayTimezone = payload.display_timezone || state.displayTimezone;
+    state.activeSource = payload.source_applied || state.activeSource;
+    state.allEvents = (payload.items || []).map(toEvent);
+
+    if (!state.serviceName || state.serviceName === "—") {
+      state.serviceName = state.allEvents[0]?.service_name || "—";
+      state.environment = state.allEvents[0]?.environment || "—";
+    }
+
+    state.visibleEvents = applyClientFilters(state.allEvents);
+    renderTable(state.visibleEvents);
+
+    const selectedEvent = state.visibleEvents.find((e) => e.event_id === state.selectedEventId) || null;
+    renderDetail(selectedEvent);
+
+    if (state.selectedEventId && !selectedEvent) {
+      state.selectedEventId = null;
+      renderDetail(null);
+    }
+
+    q("filter-count").textContent = `${countActiveFilters()} active`;
+    q("footer-updated").textContent = `updated: ${new Date().toLocaleTimeString()}`;
+
+    return payload;
+  }
+
+  function selectEvent(eventId) {
+    state.selectedEventId = eventId;
+    const selected = state.visibleEvents.find((event) => event.event_id === eventId) || null;
+    renderTable(state.visibleEvents);
+    renderDetail(selected);
+  }
+
+  async function refreshAll() {
+    syncDateAndFile();
+    const filePayload = await loadFiles();
+    updateFileSelector(filePayload.items || []);
+
+    state.activeFile = q("f-file").value.trim();
+    state.activeSource = q("f-source").value.trim() || "app";
+    renderHeaderMeta();
+
+    const [stats] = await Promise.all([loadStats(), loadEvents()]);
+    renderStats(stats, state.visibleEvents);
+    renderHeaderMeta();
+  }
+
+  function toggleControl(key, id) {
+    state.toggles[key] = !state.toggles[key];
+    q(id).classList.toggle("on", state.toggles[key]);
+  }
+
+  function clearFilters() {
+    ["f-search", "f-request-id", "f-trace-id", "f-user-id", "f-status", "f-min-duration", "f-date"].forEach((id) => {
+      q(id).value = "";
+    });
+    q("f-level").value = "";
+    q("f-file").value = "";
+    q("f-source").value = "app";
+    state.activeSource = "app";
+    state.toggles.onlyErrors = false;
+    state.toggles.onlyAnomalies = false;
+    q("tog-errors").classList.remove("on");
+    q("tog-anomalies").classList.remove("on");
+    closeTimeline();
+    refreshAll();
+  }
+
+  function bindEvents() {
+    q("btn-apply").addEventListener("click", refreshAll);
+    q("btn-refresh").addEventListener("click", refreshAll);
+    q("btn-clear").addEventListener("click", clearFilters);
+    q("btn-close-timeline").addEventListener("click", closeTimeline);
+
+    q("tog-errors").addEventListener("click", () => { toggleControl("onlyErrors", "tog-errors"); refreshAll(); });
+    q("tog-anomalies").addEventListener("click", () => { toggleControl("onlyAnomalies", "tog-anomalies"); refreshAll(); });
+
+    ["f-search", "f-request-id", "f-trace-id", "f-user-id", "f-level", "f-status", "f-min-duration", "f-file", "f-date", "f-source"].forEach((id) => {
+      q(id).addEventListener("change", refreshAll);
+    });
+
+    ["f-search", "f-request-id", "f-trace-id", "f-user-id"].forEach((id) => {
+      q(id).addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter") refreshAll();
+      });
+    });
+  }
+
+  bindEvents();
+  refreshAll();
+</script>
+</body>
+</html>

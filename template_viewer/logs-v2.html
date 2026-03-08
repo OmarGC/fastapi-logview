@@ -1,0 +1,1344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>fastapi-logview — Log Viewer</title>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Geist+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    /* ─── Reset & tokens ──────────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:         #0b0f0e;
+      --bg-1:       #0f1511;
+      --bg-2:       rgba(255,255,255,0.04);
+      --bg-3:       rgba(255,255,255,0.06);
+      --border:     rgba(255,255,255,0.09);
+      --border-md:  rgba(255,255,255,0.14);
+      --brand:      #10b981;
+      --brand-dim:  rgba(16,185,129,0.12);
+      --brand-bd:   rgba(16,185,129,0.28);
+      --b200:       #bbf7d0;
+      --b300:       #86efac;
+      --b400:       #4ade80;
+      --text:       #f1f5f9;
+      --text-2:     #94a3b8;
+      --text-3:     #475569;
+      --rose-bg:    rgba(244,63,94,0.12);
+      --rose-bd:    rgba(244,63,94,0.28);
+      --rose:       #fda4af;
+      --amber-bg:   rgba(245,158,11,0.12);
+      --amber-bd:   rgba(245,158,11,0.28);
+      --amber:      #fde68a;
+      --blue-bg:    rgba(59,130,246,0.12);
+      --blue-bd:    rgba(59,130,246,0.28);
+      --blue:       #93c5fd;
+      --violet-bg:  rgba(139,92,246,0.12);
+      --violet-bd:  rgba(139,92,246,0.28);
+      --violet:     #c4b5fd;
+      --r-card:     20px;
+      --r-sm:       12px;
+      --r-pill:     9999px;
+      --shadow:     0 4px 24px -4px rgba(0,0,0,0.4);
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Plus Jakarta Sans", system-ui, sans-serif;
+      min-height: 100vh;
+      font-size: 14px;
+    }
+
+    /* ─── Scrollbar ─────────────────────────────────────────────────── */
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.10); border-radius: 99px; }
+
+    /* ─── Utility ───────────────────────────────────────────────────── */
+    .mono { font-family: "Geist Mono", monospace; }
+    .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .flex { display: flex; }
+    .flex-col { display: flex; flex-direction: column; }
+    .items-center { align-items: center; }
+    .items-start { align-items: flex-start; }
+    .justify-between { justify-content: space-between; }
+    .gap-2 { gap: 8px; }
+    .gap-3 { gap: 12px; }
+    .gap-4 { gap: 16px; }
+    .flex-wrap { flex-wrap: wrap; }
+    .relative { position: relative; }
+
+    /* ─── Level badge ───────────────────────────────────────────────── */
+    .level-badge {
+      display: inline-flex; align-items: center; justify-content: center;
+      border-radius: 6px; border: 1px solid;
+      padding: 1px 7px; font-size: 10px; font-weight: 700;
+      font-family: "Geist Mono", monospace; letter-spacing: 0.06em;
+      white-space: nowrap;
+    }
+    .lvl-debug    { background: rgba(100,116,139,0.12); border-color: rgba(100,116,139,0.25); color: #94a3b8; }
+    .lvl-info     { background: var(--brand-dim);  border-color: var(--brand-bd); color: var(--b300); }
+    .lvl-warning  { background: var(--amber-bg);   border-color: var(--amber-bd); color: var(--amber); }
+    .lvl-error    { background: var(--rose-bg);    border-color: var(--rose-bd);  color: var(--rose);  }
+    .lvl-critical { background: rgba(244,63,94,0.22); border-color: rgba(244,63,94,0.50); color: #fecdd3; font-weight: 800; }
+
+    /* ─── Status badge ──────────────────────────────────────────────── */
+    .status-badge {
+      display: inline-flex; align-items: center;
+      border-radius: var(--r-pill); border: 1px solid;
+      padding: 1px 8px; font-size: 11px; font-weight: 700;
+      font-family: "Geist Mono", monospace;
+    }
+    .s2xx { background: var(--brand-dim); border-color: var(--brand-bd); color: #6ee7b7; }
+    .s3xx { background: var(--blue-bg);   border-color: var(--blue-bd);  color: var(--blue); }
+    .s4xx { background: var(--amber-bg);  border-color: var(--amber-bd); color: var(--amber); }
+    .s5xx { background: var(--rose-bg);   border-color: var(--rose-bd);  color: var(--rose);  }
+    .snull{ background: rgba(255,255,255,0.04); border-color: var(--border); color: var(--text-3); }
+
+    /* ─── Pill chip ─────────────────────────────────────────────────── */
+    .chip {
+      display: inline-flex; align-items: center; gap: 5px;
+      border-radius: var(--r-pill); border: 1px solid var(--border);
+      background: var(--bg-2); padding: 3px 10px;
+      font-size: 12px; font-weight: 500; color: var(--text-2);
+    }
+    .chip-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
+    .chip-green  { border-color: var(--brand-bd); background: var(--brand-dim); color: var(--b300); }
+    .chip-amber  { border-color: var(--amber-bd); background: var(--amber-bg);  color: var(--amber); }
+    .chip-violet { border-color: var(--violet-bd); background: var(--violet-bg); color: var(--violet); }
+
+    /* ─── Button ────────────────────────────────────────────────────── */
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      border-radius: var(--r-pill); padding: 7px 16px;
+      font-size: 13px; font-weight: 600; cursor: pointer;
+      border: 1px solid; transition: all .15s ease; white-space: nowrap;
+      font-family: inherit;
+    }
+    .btn-primary { background: var(--brand); border-color: var(--brand); color: #fff; }
+    .btn-primary:hover { filter: brightness(1.1); }
+    .btn-ghost   { background: transparent; border-color: var(--border); color: var(--text-2); }
+    .btn-ghost:hover { border-color: var(--border-md); color: var(--text); }
+    .btn-icon    { padding: 6px 10px; }
+    .btn-xs      { padding: 4px 10px; font-size: 12px; }
+
+    /* ─── Input / Select ────────────────────────────────────────────── */
+    .field { display: flex; flex-direction: column; gap: 5px; }
+    .field-label { font-size: 11px; font-weight: 600; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.08em; }
+    .input, .select {
+      background: var(--bg-1); border: 1px solid var(--border);
+      border-radius: var(--r-sm); padding: 0 12px; height: 36px;
+      color: var(--text); font-family: "Geist Mono", monospace; font-size: 12px;
+      outline: none; transition: border-color .15s; width: 100%;
+    }
+    .input::placeholder { color: var(--text-3); font-family: inherit; }
+    .input:focus, .select:focus { border-color: var(--brand-bd); box-shadow: 0 0 0 3px rgba(16,185,129,0.08); }
+    .select {
+      -webkit-appearance: none; appearance: none; cursor: pointer;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+      background-repeat: no-repeat; background-position: right 10px center;
+      padding-right: 28px; color: var(--text-2);
+    }
+    .select option { background: #1a1f1d; color: var(--text); }
+
+    /* ─── Toggle ────────────────────────────────────────────────────── */
+    .toggle-wrap { display: flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; }
+    .toggle-wrap .toggle-label { font-size: 12px; font-weight: 500; color: var(--text-2); white-space: nowrap; }
+    .toggle {
+      width: 34px; height: 18px; border-radius: 99px;
+      background: rgba(255,255,255,0.08); border: 1px solid var(--border);
+      position: relative; cursor: pointer; transition: background .2s, border-color .2s;
+      flex-shrink: 0;
+    }
+    .toggle::after {
+      content: ''; position: absolute; top: 2px; left: 2px;
+      width: 12px; height: 12px; border-radius: 50%;
+      background: var(--text-3); transition: transform .2s, background .2s;
+    }
+    .toggle.on { background: var(--brand); border-color: var(--brand); }
+    .toggle.on::after { transform: translateX(16px); background: #fff; }
+
+    /* ─── Copy button ───────────────────────────────────────────────── */
+    .copy-btn {
+      background: none; border: 1px solid transparent; border-radius: 6px;
+      color: var(--text-3); cursor: pointer; padding: 2px 5px; font-size: 11px;
+      font-family: "Geist Mono", monospace; transition: all .12s;
+    }
+    .copy-btn:hover { border-color: var(--border); color: var(--text-2); }
+
+    /* ═══════════════════════════════════════════════════════════════════
+       TOPBAR / HEADER
+    ═══════════════════════════════════════════════════════════════════ */
+    #topbar {
+      border-bottom: 1px solid var(--border);
+      background: rgba(11,15,14,0.90);
+      backdrop-filter: blur(12px);
+      position: sticky; top: 0; z-index: 50;
+      padding: 0 24px;
+    }
+    .topbar-inner {
+      max-width: 1600px; margin: 0 auto;
+      display: flex; align-items: center; justify-content: space-between;
+      height: 52px; gap: 16px;
+    }
+    .brand {
+      display: flex; align-items: center; gap: 10px; flex-shrink: 0;
+    }
+    .brand-icon {
+      width: 28px; height: 28px; border-radius: 8px;
+      background: var(--brand); display: flex; align-items: center; justify-content: center;
+      font-size: 14px; font-weight: 800; color: #fff; font-family: "Geist Mono", monospace;
+    }
+    .brand-name {
+      font-size: 14px; font-weight: 700; color: var(--text);
+      font-family: "Geist Mono", monospace;
+    }
+    .brand-sep { color: var(--text-3); font-size: 16px; }
+    .brand-sub { font-size: 12px; color: var(--text-3); font-weight: 500; }
+
+    .service-chips { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    .live-indicator {
+      display: flex; align-items: center; gap: 6px;
+      font-size: 12px; font-weight: 600; color: var(--b300);
+      font-family: "Geist Mono", monospace;
+    }
+    .live-dot {
+      width: 7px; height: 7px; border-radius: 50%; background: var(--brand);
+      animation: pulse-live 2s ease-in-out infinite;
+    }
+    @keyframes pulse-live {
+      0%, 100% { opacity: 1; box-shadow: 0 0 0 0 rgba(16,185,129,0.4); }
+      50% { opacity: 0.7; box-shadow: 0 0 0 4px rgba(16,185,129,0); }
+    }
+
+    /* ═══════════════════════════════════════════════════════════════════
+       CONTENT WRAPPER
+    ═══════════════════════════════════════════════════════════════════ */
+    #content {
+      max-width: 1600px; margin: 0 auto;
+      padding: 20px 24px; display: flex; flex-direction: column; gap: 16px;
+    }
+
+    /* ═══════════════════════════════════════════════════════════════════
+       STATS ROW
+    ═══════════════════════════════════════════════════════════════════ */
+    #stats-row {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 12px;
+    }
+    .stat-card {
+      background: var(--bg-2); border: 1px solid var(--border);
+      border-radius: var(--r-card); padding: 14px 18px;
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .stat-card:hover { border-color: var(--border-md); }
+    .stat-label { font-size: 11px; font-weight: 600; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.10em; }
+    .stat-value { font-size: 26px; font-weight: 800; color: var(--text); font-family: "Geist Mono", monospace; line-height: 1; }
+    .stat-sub { font-size: 11px; color: var(--text-3); margin-top: 2px; }
+    .stat-value.red    { color: #fda4af; }
+    .stat-value.amber  { color: var(--amber); }
+    .stat-value.green  { color: var(--b300); }
+    .stat-value.violet { color: var(--violet); }
+
+    /* ═══════════════════════════════════════════════════════════════════
+       FILTERS BAR
+    ═══════════════════════════════════════════════════════════════════ */
+    #filters-bar {
+      background: var(--bg-2); border: 1px solid var(--border);
+      border-radius: var(--r-card); padding: 14px 16px;
+    }
+    .filters-header {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 12px;
+    }
+    .filters-title { font-size: 12px; font-weight: 700; color: var(--text-2); text-transform: uppercase; letter-spacing: 0.12em; }
+    .filters-meta  { display: flex; align-items: center; gap: 8px; }
+    .filter-count-badge {
+      border-radius: var(--r-pill); border: 1px solid var(--brand-bd);
+      background: var(--brand-dim); padding: 2px 9px;
+      font-size: 11px; font-weight: 700; color: var(--b300);
+      font-family: "Geist Mono", monospace;
+    }
+    .filters-grid {
+      display: grid;
+      grid-template-columns: 2fr 1.2fr 1.2fr 1fr 1fr 1fr;
+      gap: 10px;
+    }
+    .filters-row2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr auto auto auto;
+      gap: 10px; align-items: end;
+      margin-top: 10px;
+    }
+    .toggles-group {
+      display: flex; align-items: center; gap: 16px;
+      background: var(--bg-1); border: 1px solid var(--border);
+      border-radius: var(--r-sm); padding: 6px 12px; height: 36px;
+      grid-column: span 2;
+    }
+    .separator { width: 1px; background: var(--border); height: 16px; flex-shrink: 0; }
+
+    /* ═══════════════════════════════════════════════════════════════════
+       REQUEST TIMELINE
+    ═══════════════════════════════════════════════════════════════════ */
+    #timeline-panel {
+      background: #0d1512; border: 1px solid var(--brand-bd);
+      border-radius: var(--r-card); padding: 16px;
+      display: none;
+    }
+    #timeline-panel.visible { display: block; }
+    .timeline-topbar {
+      display: flex; align-items: flex-start; justify-content: space-between;
+      margin-bottom: 14px; gap: 12px;
+    }
+    .timeline-badge {
+      font-size: 10px; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.12em; color: var(--b300);
+      background: var(--brand-dim); border: 1px solid var(--brand-bd);
+      border-radius: 6px; padding: 2px 8px; display: inline-flex; align-items: center; gap: 5px;
+    }
+    .timeline-rid {
+      font-family: "Geist Mono", monospace; font-size: 12px;
+      color: var(--text-2); margin-top: 4px;
+    }
+    .timeline-summary {
+      display: flex; align-items: center; gap: 8px; margin-top: 6px; flex-wrap: wrap;
+    }
+    .tl-rows { display: flex; flex-direction: column; gap: 6px; }
+    .tl-row {
+      display: grid; grid-template-columns: 100px 1fr auto auto;
+      align-items: center; gap: 10px;
+      border-radius: 12px; border: 1px solid var(--border);
+      background: rgba(255,255,255,0.02); padding: 9px 12px;
+      cursor: pointer; transition: border-color .15s;
+      font-family: inherit;
+      text-align: left; width: 100%;
+      color: var(--text);
+    }
+    .tl-row:hover { border-color: var(--border-md); }
+    .tl-row.tl-error  { border-color: var(--rose-bd); background: rgba(244,63,94,0.06); color: var(--rose); }
+    .tl-row.tl-warn   { border-color: var(--amber-bd); background: rgba(245,158,11,0.06); color: var(--amber); }
+    .tl-ts { font-family: "Geist Mono", monospace; font-size: 11px; color: var(--text-3); }
+    .tl-event { font-size: 13px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    /* ═══════════════════════════════════════════════════════════════════
+       MAIN SPLIT: TABLE + DETAIL
+    ═══════════════════════════════════════════════════════════════════ */
+    #main-split {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 400px;
+      gap: 16px; align-items: start;
+    }
+
+    /* ─── Table panel ───────────────────────────────────────────────── */
+    #table-panel {
+      background: var(--bg-2); border: 1px solid var(--border);
+      border-radius: var(--r-card); overflow: hidden;
+    }
+    .table-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 14px 16px; border-bottom: 1px solid var(--border);
+    }
+    .table-header-left { display: flex; align-items: center; gap: 10px; }
+    .table-title { font-size: 14px; font-weight: 700; color: var(--text); }
+    .table-count { font-size: 12px; color: var(--text-3); font-family: "Geist Mono", monospace; }
+    .table-scroll-wrap { overflow-x: auto; max-height: 560px; overflow-y: auto; }
+
+    table { width: 100%; border-collapse: collapse; min-width: 800px; }
+    thead th {
+      position: sticky; top: 0; z-index: 5;
+      background: rgba(11,15,14,0.97);
+      padding: 8px 12px; text-align: left;
+      font-size: 10px; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.10em; color: var(--text-3);
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    tbody tr {
+      border-bottom: 1px solid rgba(255,255,255,0.04);
+      cursor: pointer; transition: background .1s;
+    }
+    tbody tr:hover { background: rgba(255,255,255,0.03); }
+    tbody tr.row-selected { background: rgba(16,185,129,0.07) !important; outline: 1px solid rgba(16,185,129,0.20); outline-offset: -1px; }
+    tbody tr.row-error    { border-left: 2px solid var(--rose-bd); }
+    tbody tr.row-warn     { border-left: 2px solid var(--amber-bd); }
+    tbody tr.row-critical { border-left: 3px solid rgba(244,63,94,0.7); background: rgba(244,63,94,0.04); }
+    td { padding: 9px 12px; font-size: 12px; color: var(--text-2); white-space: nowrap; }
+    td.td-ts   { font-family: "Geist Mono", monospace; font-size: 11px; color: var(--text-3); }
+    td.td-msg  { max-width: 240px; overflow: hidden; text-overflow: ellipsis; color: var(--text); font-weight: 500; }
+    td.td-path { max-width: 220px; overflow: hidden; text-overflow: ellipsis; color: var(--text-2); font-family: "Geist Mono", monospace; font-size: 11px; }
+    td.td-rid  { font-family: "Geist Mono", monospace; font-size: 11px; }
+    .rid-link  { color: var(--b300); cursor: pointer; }
+    .rid-link:hover { text-decoration: underline; }
+
+    /* duration coloring */
+    .dur-fast   { color: #6ee7b7; }
+    .dur-med    { color: var(--amber); }
+    .dur-slow   { color: var(--rose); font-weight: 700; }
+    .dur-null   { color: var(--text-3); }
+
+    /* method badge */
+    .method-badge {
+      display: inline-flex; border-radius: 5px; border: 1px solid;
+      padding: 1px 6px; font-size: 10px; font-weight: 700;
+      font-family: "Geist Mono", monospace;
+    }
+    .m-get    { background: rgba(16,185,129,0.10); border-color: rgba(16,185,129,0.25); color: #6ee7b7; }
+    .m-post   { background: rgba(59,130,246,0.10); border-color: rgba(59,130,246,0.25); color: var(--blue); }
+    .m-put    { background: rgba(245,158,11,0.10); border-color: rgba(245,158,11,0.25); color: var(--amber); }
+    .m-delete { background: rgba(244,63,94,0.10);  border-color: rgba(244,63,94,0.25);  color: var(--rose); }
+    .m-patch  { background: rgba(139,92,246,0.10); border-color: rgba(139,92,246,0.25); color: var(--violet); }
+
+    /* empty state */
+    .empty-state {
+      text-align: center; padding: 56px 24px; color: var(--text-3);
+    }
+    .empty-icon { font-size: 36px; margin-bottom: 12px; opacity: 0.4; }
+    .empty-title { font-size: 15px; font-weight: 600; color: var(--text-2); margin-bottom: 6px; }
+    .empty-sub { font-size: 13px; }
+
+    /* ─── Detail panel ──────────────────────────────────────────────── */
+    #detail-panel {
+      background: var(--bg-2); border: 1px solid var(--border);
+      border-radius: var(--r-card); position: sticky; top: 68px;
+      overflow: hidden;
+    }
+    .detail-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 14px 16px; border-bottom: 1px solid var(--border);
+    }
+    .detail-title { font-size: 14px; font-weight: 700; color: var(--text); }
+    .detail-line-no { font-family: "Geist Mono", monospace; font-size: 11px; color: var(--text-3); }
+    .detail-body { padding: 14px 16px; overflow-y: auto; max-height: calc(100vh - 200px); display: flex; flex-direction: column; gap: 12px; }
+
+    .detail-empty {
+      border: 1px dashed rgba(255,255,255,0.09); border-radius: 14px;
+      padding: 40px 20px; text-align: center;
+      display: flex; flex-direction: column; align-items: center; gap: 8px;
+    }
+    .detail-empty-icon { font-size: 30px; opacity: 0.3; }
+    .detail-empty-text { font-size: 13px; color: var(--text-3); }
+
+    .dsec {
+      border: 1px solid var(--border); border-radius: 14px;
+      background: rgba(255,255,255,0.02); overflow: hidden;
+    }
+    .dsec-label {
+      padding: 7px 12px; border-bottom: 1px solid var(--border);
+      font-size: 10px; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.12em; color: var(--text-3);
+    }
+    .dsec-body { padding: 10px 12px; }
+    .dpre {
+      font-family: "Geist Mono", monospace; font-size: 12px;
+      color: var(--text); line-height: 1.6; white-space: pre-wrap;
+      word-break: break-word; max-height: 120px; overflow-y: auto;
+    }
+    .dkv-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .dkv {
+      background: rgba(255,255,255,0.03); border: 1px solid var(--border);
+      border-radius: 10px; padding: 8px 10px;
+    }
+    .dkv-key { font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-3); margin-bottom: 3px; }
+    .dkv-val { font-family: "Geist Mono", monospace; font-size: 12px; color: var(--b200); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .dmeta { font-family: "Geist Mono", monospace; font-size: 11px; display: flex; flex-direction: column; gap: 4px; }
+    .dmeta-row { display: flex; gap: 8px; }
+    .dmeta-k { color: var(--text-3); min-width: 100px; flex-shrink: 0; }
+    .dmeta-v { color: var(--b200); word-break: break-all; }
+    .dextra-row { display: flex; gap: 8px; padding: 4px 0; border-top: 1px solid rgba(255,255,255,0.04); font-family: "Geist Mono", monospace; font-size: 11px; }
+    .dextra-row:first-child { border-top: none; }
+    .dextra-k { color: var(--b300); min-width: 120px; flex-shrink: 0; }
+    .dextra-v { color: var(--text-2); word-break: break-all; }
+    .stack-pre {
+      font-family: "Geist Mono", monospace; font-size: 11px;
+      color: #fecdd3; background: rgba(244,63,94,0.06);
+      border-radius: 10px; padding: 10px; max-height: 180px;
+      overflow-y: auto; white-space: pre; line-height: 1.5;
+    }
+    .dsec.dsec-error { border-color: var(--rose-bd); }
+    .dsec.dsec-error .dsec-label { color: var(--rose); border-bottom-color: var(--rose-bd); }
+    .detail-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+
+    /* ═══════════════════════════════════════════════════════════════════
+       FOOTER
+    ═══════════════════════════════════════════════════════════════════ */
+    #footer {
+      border-top: 1px solid var(--border);
+      padding: 10px 24px;
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 11px; font-family: "Geist Mono", monospace;
+      color: var(--text-3); background: rgba(11,15,14,0.6);
+      gap: 16px; flex-wrap: wrap;
+    }
+    .footer-group { display: flex; align-items: center; gap: 16px; }
+    .footer-dot { color: var(--border); }
+
+    /* ─── Animations ────────────────────────────────────────────────── */
+    @keyframes fadeUp { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:translateY(0); } }
+    .anim { animation: fadeUp 280ms ease both; }
+
+    /* ─── Responsive ────────────────────────────────────────────────── */
+    @media (max-width: 1280px) {
+      #main-split { grid-template-columns: 1fr; }
+      #detail-panel { position: static; }
+      #stats-row { grid-template-columns: repeat(3, 1fr); }
+      .filters-grid { grid-template-columns: 1fr 1fr 1fr; }
+    }
+    @media (max-width: 900px) {
+      #stats-row { grid-template-columns: repeat(2, 1fr); }
+      .filters-grid { grid-template-columns: 1fr 1fr; }
+      .filters-row2 { grid-template-columns: 1fr 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ════════════════════════════════════════════════════════════════════
+     TOPBAR / HEADER
+     Service identity + environment chips + live indicator
+════════════════════════════════════════════════════════════════════ -->
+<nav id="topbar">
+  <div class="topbar-inner">
+
+    <div class="brand">
+      <div class="brand-icon">f</div>
+      <span class="brand-name">fastapi-logview</span>
+      <span class="brand-sep">/</span>
+      <span class="brand-sub">Log Viewer</span>
+    </div>
+
+    <div class="service-chips">
+      <span class="chip">
+        <span style="font-size:11px;">&#9671;</span>
+        my-arquitect-api
+      </span>
+      <span class="chip chip-green">
+        <span class="chip-dot"></span>
+        production
+      </span>
+      <span class="chip chip-violet">
+        <span style="font-size:11px;">&#128196;</span>
+        logs/app.2026-03-07.log
+      </span>
+      <span class="chip">
+        <span style="font-size:11px;">&#128197;</span>
+        2026-03-07
+      </span>
+    </div>
+
+    <div style="display:flex;align-items:center;gap:12px;flex-shrink:0;">
+      <div class="live-indicator">
+        <span class="live-dot"></span>
+        Live
+      </div>
+      <button class="btn btn-ghost btn-xs" onclick="refreshLogs()">&#8635; Refresh</button>
+    </div>
+
+  </div>
+</nav>
+
+<!-- ════════════════════════════════════════════════════════════════════
+     CONTENT
+════════════════════════════════════════════════════════════════════ -->
+<div id="content">
+
+  <!-- ── STATS ROW ─────────────────────────────────────────────────── -->
+  <div id="stats-row" class="anim">
+    <div class="stat-card">
+      <span class="stat-label">Total Events</span>
+      <span class="stat-value" id="stat-total">—</span>
+      <span class="stat-sub">in selected log file</span>
+    </div>
+    <div class="stat-card">
+      <span class="stat-label">Errors</span>
+      <span class="stat-value red" id="stat-errors">—</span>
+      <span class="stat-sub">ERROR + CRITICAL</span>
+    </div>
+    <div class="stat-card">
+      <span class="stat-label">Warnings</span>
+      <span class="stat-value amber" id="stat-warnings">—</span>
+      <span class="stat-sub">WARNING level</span>
+    </div>
+    <div class="stat-card">
+      <span class="stat-label">Unique Requests</span>
+      <span class="stat-value violet" id="stat-requests">—</span>
+      <span class="stat-sub">distinct request_id</span>
+    </div>
+    <div class="stat-card">
+      <span class="stat-label">Avg Duration</span>
+      <span class="stat-value green" id="stat-avg-dur">—</span>
+      <span class="stat-sub">requests with duration_ms</span>
+    </div>
+  </div>
+
+  <!-- ── FILTERS BAR ───────────────────────────────────────────────── -->
+  <div id="filters-bar" class="anim" style="animation-delay:.04s">
+    <div class="filters-header">
+      <span class="filters-title">Filters</span>
+      <div class="filters-meta">
+        <span class="filter-count-badge" id="filter-count-badge">0 active</span>
+        <span id="results-count" style="font-size:12px;color:var(--text-3);font-family:'Geist Mono',monospace;">— results</span>
+        <button class="btn btn-ghost btn-xs" onclick="resetFilters()">Clear all</button>
+      </div>
+    </div>
+
+    <div class="filters-grid">
+      <div class="field">
+        <label class="field-label">Search</label>
+        <input id="f-query" class="input" type="text" placeholder="message, path, logger…" oninput="applyFilters()" />
+      </div>
+      <div class="field">
+        <label class="field-label">request_id</label>
+        <input id="f-rid" class="input mono" type="text" placeholder="3d4f2d2f-…" oninput="applyFilters()" />
+      </div>
+      <div class="field">
+        <label class="field-label">trace_id</label>
+        <input id="f-tid" class="input mono" type="text" placeholder="trace-7f8e…" oninput="applyFilters()" />
+      </div>
+      <div class="field">
+        <label class="field-label">user_id</label>
+        <input id="f-uid" class="input mono" type="text" placeholder="usr_…" oninput="applyFilters()" />
+      </div>
+      <div class="field">
+        <label class="field-label">Level</label>
+        <select id="f-level" class="select" onchange="applyFilters()">
+          <option value="">All levels</option>
+          <option value="DEBUG">DEBUG+</option>
+          <option value="INFO">INFO+</option>
+          <option value="WARNING">WARNING+</option>
+          <option value="ERROR">ERROR+</option>
+          <option value="CRITICAL">CRITICAL</option>
+        </select>
+      </div>
+      <div class="field">
+        <label class="field-label">Status Code</label>
+        <select id="f-status" class="select" onchange="applyFilters()">
+          <option value="">All statuses</option>
+          <option value="2xx">2xx Success</option>
+          <option value="4xx">4xx Client Error</option>
+          <option value="5xx">5xx Server Error</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="filters-row2">
+      <div class="field">
+        <label class="field-label">Min Duration (ms)</label>
+        <input id="f-dur-min" class="input mono" type="number" placeholder="0" min="0" oninput="applyFilters()" />
+      </div>
+      <div class="field">
+        <label class="field-label">Max Duration (ms)</label>
+        <input id="f-dur-max" class="input mono" type="number" placeholder="∞" min="0" oninput="applyFilters()" />
+      </div>
+      <div class="toggles-group">
+        <label class="toggle-wrap" onclick="toggleFilter('only-errors')">
+          <div class="toggle" id="tog-only-errors"></div>
+          <span class="toggle-label">Only errors</span>
+        </label>
+        <div class="separator"></div>
+        <label class="toggle-wrap" onclick="toggleFilter('only-slow')">
+          <div class="toggle" id="tog-only-slow"></div>
+          <span class="toggle-label">Only slow (&gt;500ms)</span>
+        </label>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── REQUEST TIMELINE ──────────────────────────────────────────── -->
+  <div id="timeline-panel" class="anim" style="animation-delay:.06s">
+    <div class="timeline-topbar">
+      <div>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <span class="timeline-badge">
+            <span style="width:5px;height:5px;border-radius:50%;background:var(--brand);display:inline-block;"></span>
+            Request Flow
+          </span>
+          <span class="level-badge lvl-info" id="tl-status-badge">—</span>
+          <span class="status-badge snull" id="tl-dur-badge">— ms</span>
+        </div>
+        <p class="timeline-rid" id="tl-rid">—</p>
+        <div class="timeline-summary">
+          <span style="font-family:'Geist Mono',monospace;font-size:12px;color:var(--b200);" id="tl-method-path">—</span>
+          <span style="font-size:11px;color:var(--text-3);" id="tl-event-count">— events</span>
+        </div>
+      </div>
+      <button class="btn btn-ghost btn-xs" onclick="clearTimeline()">&#x2715; Close</button>
+    </div>
+    <div class="tl-rows" id="tl-rows"></div>
+  </div>
+
+  <!-- ── MAIN SPLIT: TABLE + DETAIL ───────────────────────────────── -->
+  <div id="main-split" class="anim" style="animation-delay:.08s">
+
+    <!-- TABLE PANEL -->
+    <div id="table-panel">
+      <div class="table-header">
+        <div class="table-header-left">
+          <span class="table-title">Events</span>
+          <span class="table-count" id="table-count">0 rows</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <span id="anomaly-count-badge" style="display:none;" class="chip chip-amber" id="anomaly-badge"></span>
+        </div>
+      </div>
+
+      <div class="table-scroll-wrap" id="table-scroll">
+        <table id="log-table">
+          <thead>
+            <tr>
+              <th>Timestamp</th>
+              <th>Level</th>
+              <th>Logger</th>
+              <th>Message</th>
+              <th>Method</th>
+              <th>Path</th>
+              <th>Status</th>
+              <th>Duration</th>
+              <th>Request ID</th>
+            </tr>
+          </thead>
+          <tbody id="log-tbody"></tbody>
+        </table>
+        <div id="table-empty" class="empty-state" style="display:none;">
+          <div class="empty-icon">&#128269;</div>
+          <div class="empty-title">No matching events</div>
+          <div class="empty-sub">Adjust your filters or clear them to see all logs</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- DETAIL PANEL -->
+    <div id="detail-panel">
+      <div class="detail-header">
+        <span class="detail-title">Event Detail</span>
+        <span class="detail-line-no" id="detail-line">—</span>
+      </div>
+      <div class="detail-body" id="detail-body">
+        <div class="detail-empty">
+          <span class="detail-empty-icon">&#128203;</span>
+          <span class="detail-empty-text">Select an event row to inspect its full context</span>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /main-split -->
+
+</div><!-- /content -->
+
+<!-- ════════════════════════════════════════════════════════════════════
+     FOOTER
+════════════════════════════════════════════════════════════════════ -->
+<footer id="footer">
+  <div class="footer-group">
+    <span>fastapi-logview v0.1.0</span>
+    <span class="footer-dot">·</span>
+    <span id="footer-file">logs/app.2026-03-07.log</span>
+    <span class="footer-dot">·</span>
+    <span id="footer-rendered">— rendered</span>
+  </div>
+  <div class="footer-group">
+    <span id="footer-updated">Updated just now</span>
+    <span class="footer-dot">·</span>
+    <span>my-arquitect-api</span>
+    <span class="footer-dot">·</span>
+    <span style="color:var(--brand);">production</span>
+  </div>
+</footer>
+
+<!-- ════════════════════════════════════════════════════════════════════
+     JAVASCRIPT — Mock data + interactivity
+════════════════════════════════════════════════════════════════════ -->
+<script>
+/* ─── Mock log data (realistic FastAPI logs) ───────────────────────── */
+const MOCK = [
+  {
+    id: 'e01', line: 1,
+    timestamp: '2026-03-07T12:43:01.321Z',
+    level: 'INFO', levelNo: 20,
+    loggerName: 'fastapi_logview.middleware',
+    message: 'Request received',
+    requestId: '3d4f2d2f-a1b2-4c3d-8e9f-123456abcdef',
+    traceId: 'trace-7f8e9a1b2c3d',
+    userId: 'usr_a1b2c3d4',
+    serviceName: 'my-arquitect-api', environment: 'production',
+    method: 'POST', path: '/api/v1/projects',
+    statusCode: null, durationMs: null,
+    extra: { contentLength: 2048, userAgent: 'MyArquitect/1.0 SvelteKit', ip: '203.0.113.42' },
+    stacktrace: null
+  },
+  {
+    id: 'e02', line: 2,
+    timestamp: '2026-03-07T12:43:01.389Z',
+    level: 'DEBUG', levelNo: 10,
+    loggerName: 'app.services.projects',
+    message: 'Validating project payload against schema',
+    requestId: '3d4f2d2f-a1b2-4c3d-8e9f-123456abcdef',
+    traceId: 'trace-7f8e9a1b2c3d',
+    userId: 'usr_a1b2c3d4',
+    serviceName: 'my-arquitect-api', environment: 'production',
+    method: null, path: null, statusCode: null, durationMs: null,
+    extra: { schemaVersion: 'v2', fieldsChecked: 14 },
+    stacktrace: null
+  },
+  {
+    id: 'e03', line: 3,
+    timestamp: '2026-03-07T12:43:01.421Z',
+    level: 'DEBUG', levelNo: 10,
+    loggerName: 'app.db.session',
+    message: 'DB INSERT INTO projects (id, name, user_id, …)',
+    requestId: '3d4f2d2f-a1b2-4c3d-8e9f-123456abcdef',
+    traceId: 'trace-7f8e9a1b2c3d',
+    userId: 'usr_a1b2c3d4',
+    serviceName: 'my-arquitect-api', environment: 'production',
+    method: null, path: null, statusCode: null, durationMs: 44,
+    extra: { table: 'projects', rowsAffected: 1, dbPool: 'primary' },
+    stacktrace: null
+  },
+  {
+    id: 'e04', line: 4,
+    timestamp: '2026-03-07T12:43:01.448Z',
+    level: 'INFO', levelNo: 20,
+    loggerName: 'fastapi_logview.middleware',
+    message: 'Request completed',
+    requestId: '3d4f2d2f-a1b2-4c3d-8e9f-123456abcdef',
+    traceId: 'trace-7f8e9a1b2c3d',
+    userId: 'usr_a1b2c3d4',
+    serviceName: 'my-arquitect-api', environment: 'production',
+    method: 'POST', path: '/api/v1/projects',
+    statusCode: 201, durationMs: 127,
+    extra: { projectId: 'proj_9f3a1b2c' },
+    stacktrace: null
+  },
+  {
+    id: 'e05', line: 5,
+    timestamp: '2026-03-07T12:43:02.101Z',
+    level: 'INFO', levelNo: 20,
+    loggerName: 'fastapi_logview.middleware',
+    message: 'Request received',
+    requestId: 'c8e2a4f1-d3b5-4e6f-9a0b-abcdef123456',
+    traceId: 'trace-a9b8c7d6e5f4',
+    userId: 'usr_f1e2d3c4',
+    serviceName: 'my-arquitect-api', environment: 'production',
+    method: 'GET', path: '/api/v1/projects/proj_9f3a1b2c/topography',
+    statusCode: null, durationMs: null,
+    extra: { ip: '198.51.100.7', userAgent: 'Mozilla/5.0' },
+    stacktrace: null
+  },
+  {
+    id: 'e06', line: 6,
+    timestamp: '2026-03-07T12:43:02.199Z',
+    level: 'WARNING', levelNo: 30,
+    loggerName: 'app.services.topography',
+    message: 'Slow external call to GIS provider — threshold exceeded',
+    requestId: 'c8e2a4f1-d3b5-4e6f-9a0b-abcdef123456',
+    traceId: 'trace-a9b8c7d6e5f4',
+    userId: 'usr_f1e2d3c4',
+    serviceName: 'my-arquitect-api', environment: 'production',
+    method: null, path: null, statusCode: null, durationMs: 620,
+    extra: { provider: 'gis-cloud', thresholdMs: 500, endpoint: '/v2/elevation' },
+    stacktrace: null
+  },
+  {
+    id: 'e07', line: 7,
+    timestamp: '2026-03-07T12:43:02.741Z',
+    level: 'INFO', levelNo: 20,
+    loggerName: 'fastapi_logview.middleware',
+    message: 'Request completed',
+    requestId: 'c8e2a4f1-d3b5-4e6f-9a0b-abcdef123456',
+    traceId: 'trace-a9b8c7d6e5f4',
+    userId: 'usr_f1e2d3c4',
+    serviceName: 'my-arquitect-api', environment: 'production',
+    method: 'GET', path: '/api/v1/projects/proj_9f3a1b2c/topography',
+    statusCode: 200, durationMs: 640,
+    extra: { dataPoints: 12480, cachedTiles: 3 },
+    stacktrace: null
+  },
+  {
+    id: 'e08', line: 8,
+    timestamp: '2026-03-07T12:43:03.001Z',
+    level: 'INFO', levelNo: 20,
+    loggerName: 'fastapi_logview.middleware',
+    message: 'Request received',
+    requestId: 'b7f1e0a2-c4d3-4b5a-8c9d-fedcba654321',
+    traceId: 'trace-1b2c3d4e5f6a',
+    userId: 'usr_a1b2c3d4',
+    serviceName: 'my-arquitect-api', environment: 'production',
+    method: 'POST', path: '/api/v1/conceptual-design/generate',
+    statusCode: null, durationMs: null,
+    extra: { ip: '203.0.113.42', bodySize: 512 },
+    stacktrace: null
+  },
+  {
+    id: 'e09', line: 9,
+    timestamp: '2026-03-07T12:43:03.188Z',
+    level: 'ERROR', levelNo: 40,
+    loggerName: 'app.services.ai',
+    message: 'OpenAI request failed: connection timeout after 3 retries',
+    requestId: 'b7f1e0a2-c4d3-4b5a-8c9d-fedcba654321',
+    traceId: 'trace-1b2c3d4e5f6a',
+    userId: 'usr_a1b2c3d4',
+    serviceName: 'my-arquitect-api', environment: 'production',
+    method: null, path: null, statusCode: null, durationMs: 3001,
+    extra: { model: 'gpt-4o', retries: 3, lastError: 'ReadTimeout' },
+    stacktrace: `Traceback (most recent call last):
+  File "/app/services/ai.py", line 84, in generate_design
+    response = await client.chat.completions.create(**params)
+  File "/usr/local/lib/python3.12/site-packages/openai/_base_client.py", line 1297, in post
+    return await self.request(cast_to, options, stream=stream)
+  File "/usr/local/lib/python3.12/site-packages/openai/_base_client.py", line 1021, in request
+    return await self._retry_request(options, cast_to, retries, stream=stream)
+openai.APITimeoutError: Connection timeout. Request timed out after 3001ms.`
+  },
+  {
+    id: 'e10', line: 10,
+    timestamp: '2026-03-07T12:43:03.201Z',
+    level: 'ERROR', levelNo: 40,
+    loggerName: 'fastapi_logview.middleware',
+    message: 'Request completed with error',
+    requestId: 'b7f1e0a2-c4d3-4b5a-8c9d-fedcba654321',
+    traceId: 'trace-1b2c3d4e5f6a',
+    userId: 'usr_a1b2c3d4',
+    serviceName: 'my-arquitect-api', environment: 'production',
+    method: 'POST', path: '/api/v1/conceptual-design/generate',
+    statusCode: 502, durationMs: 3205,
+    extra: { errorCode: 'AI_UPSTREAM_TIMEOUT' },
+    stacktrace: null
+  },
+  {
+    id: 'e11', line: 11,
+    timestamp: '2026-03-07T12:43:04.001Z',
+    level: 'INFO', levelNo: 20,
+    loggerName: 'fastapi_logview.middleware',
+    message: 'Request received',
+    requestId: 'd9c8b7a6-e5f4-3a2b-1c0d-012345abcdef',
+    traceId: null, userId: null,
+    serviceName: 'my-arquitect-api', environment: 'production',
+    method: 'POST', path: '/api/v1/auth/login',
+    statusCode: null, durationMs: null,
+    extra: { ip: '192.168.1.100' },
+    stacktrace: null
+  },
+  {
+    id: 'e12', line: 12,
+    timestamp: '2026-03-07T12:43:04.038Z',
+    level: 'WARNING', levelNo: 30,
+    loggerName: 'app.services.auth',
+    message: 'Login attempt with unrecognised email — possible credential stuffing',
+    requestId: 'd9c8b7a6-e5f4-3a2b-1c0d-012345abcdef',
+    traceId: null, userId: null,
+    serviceName: 'my-arquitect-api', environment: 'production',
+    method: null, path: null, statusCode: null, durationMs: null,
+    extra: { email: 'at***@example.com', attemptNo: 4, ip: '192.168.1.100' },
+    stacktrace: null
+  },
+  {
+    id: 'e13', line: 13,
+    timestamp: '2026-03-07T12:43:04.052Z',
+    level: 'INFO', levelNo: 20,
+    loggerName: 'fastapi_logview.middleware',
+    message: 'Request completed',
+    requestId: 'd9c8b7a6-e5f4-3a2b-1c0d-012345abcdef',
+    traceId: null, userId: null,
+    serviceName: 'my-arquitect-api', environment: 'production',
+    method: 'POST', path: '/api/v1/auth/login',
+    statusCode: 401, durationMs: 51,
+    extra: { reason: 'invalid_credentials' },
+    stacktrace: null
+  },
+  {
+    id: 'e14', line: 14,
+    timestamp: '2026-03-07T12:43:05.001Z',
+    level: 'INFO', levelNo: 20,
+    loggerName: 'fastapi_logview.middleware',
+    message: 'Request received',
+    requestId: 'a1b2c3d4-e5f6-7a8b-9c0d-e1f2a3b4c5d6',
+    traceId: 'trace-c3d4e5f6a7b8', userId: 'usr_a1b2c3d4',
+    serviceName: 'my-arquitect-api', environment: 'production',
+    method: 'GET', path: '/api/v1/projects',
+    statusCode: null, durationMs: null,
+    extra: { ip: '203.0.113.42', page: 1, limit: 20 },
+    stacktrace: null
+  },
+  {
+    id: 'e15', line: 15,
+    timestamp: '2026-03-07T12:43:05.091Z',
+    level: 'INFO', levelNo: 20,
+    loggerName: 'fastapi_logview.middleware',
+    message: 'Request completed',
+    requestId: 'a1b2c3d4-e5f6-7a8b-9c0d-e1f2a3b4c5d6',
+    traceId: 'trace-c3d4e5f6a7b8', userId: 'usr_a1b2c3d4',
+    serviceName: 'my-arquitect-api', environment: 'production',
+    method: 'GET', path: '/api/v1/projects',
+    statusCode: 200, durationMs: 90,
+    extra: { totalItems: 7, cachedResponse: false },
+    stacktrace: null
+  },
+  {
+    id: 'e16', line: 16,
+    timestamp: '2026-03-07T12:43:06.001Z',
+    level: 'INFO', levelNo: 20,
+    loggerName: 'fastapi_logview.middleware',
+    message: 'Request received',
+    requestId: 'f0e1d2c3-b4a5-9687-8c7d-e6f5a4b3c2d1',
+    traceId: null, userId: null,
+    serviceName: 'my-arquitect-api', environment: 'production',
+    method: 'GET', path: '/api/v1/health',
+    statusCode: null, durationMs: null,
+    extra: { ip: '10.0.0.1' },
+    stacktrace: null
+  },
+  {
+    id: 'e17', line: 17,
+    timestamp: '2026-03-07T12:43:06.004Z',
+    level: 'INFO', levelNo: 20,
+    loggerName: 'fastapi_logview.middleware',
+    message: 'Request completed',
+    requestId: 'f0e1d2c3-b4a5-9687-8c7d-e6f5a4b3c2d1',
+    traceId: null, userId: null,
+    serviceName: 'my-arquitect-api', environment: 'production',
+    method: 'GET', path: '/api/v1/health',
+    statusCode: 200, durationMs: 3,
+    extra: { db: 'ok', redis: 'ok', version: '1.4.2' },
+    stacktrace: null
+  },
+  {
+    id: 'e18', line: 18,
+    timestamp: '2026-03-07T12:43:07.500Z',
+    level: 'CRITICAL', levelNo: 50,
+    loggerName: 'app.workers.celery',
+    message: 'Worker connection to Redis lost — task queue unavailable',
+    requestId: null, traceId: null, userId: null,
+    serviceName: 'my-arquitect-api', environment: 'production',
+    method: null, path: null, statusCode: null, durationMs: null,
+    extra: { workerName: 'celery@worker-01', redisHost: 'redis:6379', lastPing: '2026-03-07T12:42:55Z' },
+    stacktrace: `Traceback (most recent call last):
+  File "/usr/local/lib/python3.12/site-packages/celery/backends/redis.py", line 423, in _get
+    return self.client.get(key)
+  File "/usr/local/lib/python3.12/site-packages/redis/client.py", line 902, in get
+    return self.execute_command('GET', name)
+redis.exceptions.ConnectionError: Error 111 connecting to redis:6379. Connection refused.`
+  }
+];
+
+/* ─── State ─────────────────────────────────────────────────────────── */
+let filteredLogs = [...MOCK];
+let selectedId   = null;
+let focusRid     = null;
+const toggleState = { 'only-errors': false, 'only-slow': false };
+
+/* ─── Level helpers ─────────────────────────────────────────────────── */
+const LEVEL_NO = { DEBUG: 10, INFO: 20, WARNING: 30, ERROR: 40, CRITICAL: 50 };
+const LEVEL_CLASS = { DEBUG: 'lvl-debug', INFO: 'lvl-info', WARNING: 'lvl-warning', ERROR: 'lvl-error', CRITICAL: 'lvl-critical' };
+const ROW_CLASS   = { WARNING: 'row-warn', ERROR: 'row-error', CRITICAL: 'row-critical' };
+
+/* ─── Status helpers ────────────────────────────────────────────────── */
+function statusClass(code) {
+  if (!code) return 'snull';
+  if (code < 300) return 's2xx';
+  if (code < 400) return 's3xx';
+  if (code < 500) return 's4xx';
+  return 's5xx';
+}
+
+/* ─── Duration helpers ──────────────────────────────────────────────── */
+function durClass(ms) {
+  if (ms == null) return 'dur-null';
+  if (ms > 500)   return 'dur-slow';
+  if (ms > 200)   return 'dur-med';
+  return 'dur-fast';
+}
+
+/* ─── Method badge ──────────────────────────────────────────────────── */
+function methodBadge(method) {
+  if (!method) return '<span style="color:var(--text-3)">—</span>';
+  const cls = { GET:'m-get', POST:'m-post', PUT:'m-put', DELETE:'m-delete', PATCH:'m-patch' }[method] || '';
+  return `<span class="method-badge ${cls}">${method}</span>`;
+}
+
+/* ─── Truncate request_id ───────────────────────────────────────────── */
+function truncRid(rid) {
+  if (!rid) return '<span style="color:var(--text-3)">—</span>';
+  return `${rid.slice(0, 8)}…${rid.slice(-4)}`;
+}
+
+/* ─── Format timestamp ──────────────────────────────────────────────── */
+function fmtTs(ts) {
+  const d = new Date(ts);
+  const ms = String(d.getMilliseconds()).padStart(3, '0');
+  return `${d.toLocaleTimeString('en-GB')}.${ms}`;
+}
+
+/* ─── Compute stats ─────────────────────────────────────────────────── */
+function computeStats(logs) {
+  const total    = logs.length;
+  const errors   = logs.filter(l => l.levelNo >= 40).length;
+  const warnings = logs.filter(l => l.levelNo === 30).length;
+  const rids     = new Set(logs.map(l => l.requestId).filter(Boolean));
+  const durs     = logs.filter(l => l.durationMs != null).map(l => l.durationMs);
+  const avgDur   = durs.length ? Math.round(durs.reduce((a,b) => a+b, 0) / durs.length) : null;
+  return { total, errors, warnings, requests: rids.size, avgDur };
+}
+
+/* ─── Render stats ──────────────────────────────────────────────────── */
+function renderStats(logs) {
+  const s = computeStats(logs);
+  document.getElementById('stat-total').textContent    = s.total;
+  document.getElementById('stat-errors').textContent   = s.errors;
+  document.getElementById('stat-warnings').textContent = s.warnings;
+  document.getElementById('stat-requests').textContent = s.requests;
+  document.getElementById('stat-avg-dur').textContent  = s.avgDur != null ? `${s.avgDur} ms` : '—';
+  document.getElementById('footer-rendered').textContent = `${logs.length} rendered`;
+}
+
+/* ─── Render table ──────────────────────────────────────────────────── */
+function renderTable(logs) {
+  const tbody = document.getElementById('log-tbody');
+  const empty = document.getElementById('table-empty');
+  document.getElementById('table-count').textContent = `${logs.length} rows`;
+
+  if (logs.length === 0) {
+    tbody.innerHTML = '';
+    empty.style.display = 'block';
+    return;
+  }
+  empty.style.display = 'none';
+
+  tbody.innerHTML = logs.map(l => {
+    const rowCls = `${ROW_CLASS[l.level] || ''} ${selectedId === l.id ? 'row-selected' : ''}`;
+    const ridHtml = l.requestId
+      ? `<span class="rid-link" onclick="focusRequest('${l.requestId}',event)">${truncRid(l.requestId)}</span>`
+      : '<span style="color:var(--text-3)">—</span>';
+    const durStr = l.durationMs != null ? `${l.durationMs} ms` : '—';
+    return `
+      <tr class="${rowCls}" data-id="${l.id}" onclick="selectRow('${l.id}')">
+        <td class="td-ts">${fmtTs(l.timestamp)}</td>
+        <td><span class="level-badge ${LEVEL_CLASS[l.level] || ''}">${l.level}</span></td>
+        <td class="truncate" style="max-width:140px;font-family:'Geist Mono',monospace;font-size:11px;color:var(--text-3);" title="${l.loggerName}">${l.loggerName}</td>
+        <td class="td-msg" title="${l.message}">${l.message}</td>
+        <td>${methodBadge(l.method)}</td>
+        <td class="td-path" title="${l.path||''}">${l.path || '<span style="color:var(--text-3)">—</span>'}</td>
+        <td>${l.statusCode ? `<span class="status-badge ${statusClass(l.statusCode)}">${l.statusCode}</span>` : '<span style="color:var(--text-3)">—</span>'}</td>
+        <td class="${durClass(l.durationMs)}" style="font-family:'Geist Mono',monospace;font-size:11px;">${durStr}</td>
+        <td class="td-rid">${ridHtml}</td>
+      </tr>`;
+  }).join('');
+}
+
+/* ─── Select row ────────────────────────────────────────────────────── */
+function selectRow(id) {
+  selectedId = id;
+  const log = MOCK.find(l => l.id === id);
+  renderTable(filteredLogs);
+  renderDetail(log);
+}
+
+/* ─── Render detail ─────────────────────────────────────────────────── */
+function renderDetail(log) {
+  const body = document.getElementById('detail-body');
+  document.getElementById('detail-line').textContent = `Line ${log.line}`;
+
+  const kvRow = (k, v, cls='') => v != null ? `
+    <div class="dkv">
+      <div class="dkv-key">${k}</div>
+      <div class="dkv-val ${cls}" title="${v}">${v}</div>
+    </div>` : '';
+
+  const extraHtml = log.extra && Object.keys(log.extra).length
+    ? Object.entries(log.extra).map(([k,v]) => `
+        <div class="dextra-row">
+          <span class="dextra-k">${k}</span>
+          <span class="dextra-v">${typeof v === 'object' ? JSON.stringify(v) : String(v)}</span>
+        </div>`).join('')
+    : '<span style="color:var(--text-3);font-size:12px;">No extra fields</span>';
+
+  body.innerHTML = `
+    <!-- message -->
+    <div class="dsec">
+      <div class="dsec-label">Message</div>
+      <div class="dsec-body"><pre class="dpre">${log.message}</pre></div>
+    </div>
+
+    <!-- HTTP context -->
+    <div class="dsec">
+      <div class="dsec-label">HTTP Context</div>
+      <div class="dsec-body">
+        <div class="dkv-grid">
+          ${kvRow('Method', log.method)}
+          ${kvRow('Path', log.path)}
+          ${kvRow('Status', log.statusCode ? log.statusCode : null)}
+          ${kvRow('Duration', log.durationMs != null ? `${log.durationMs} ms` : null)}
+        </div>
+      </div>
+    </div>
+
+    <!-- identity -->
+    <div class="dsec">
+      <div class="dsec-label">Identity & Tracing</div>
+      <div class="dsec-body dmeta">
+        <div class="dmeta-row"><span class="dmeta-k">request_id</span><span class="dmeta-v">${log.requestId || '—'}</span></div>
+        <div class="dmeta-row"><span class="dmeta-k">trace_id</span><span class="dmeta-v">${log.traceId || '—'}</span></div>
+        <div class="dmeta-row"><span class="dmeta-k">user_id</span><span class="dmeta-v">${log.userId || '—'}</span></div>
+        <div class="dmeta-row"><span class="dmeta-k">service</span><span class="dmeta-v">${log.serviceName}</span></div>
+        <div class="dmeta-row"><span class="dmeta-k">environment</span><span class="dmeta-v">${log.environment}</span></div>
+        <div class="dmeta-row"><span class="dmeta-k">logger</span><span class="dmeta-v">${log.loggerName}</span></div>
+        <div class="dmeta-row"><span class="dmeta-k">level</span><span class="dmeta-v">${log.level} (${log.levelNo})</span></div>
+        <div class="dmeta-row"><span class="dmeta-k">timestamp</span><span class="dmeta-v">${log.timestamp}</span></div>
+      </div>
+    </div>
+
+    <!-- extra -->
+    <div class="dsec">
+      <div class="dsec-label">Extra Fields</div>
+      <div class="dsec-body">${extraHtml}</div>
+    </div>
+
+    ${log.stacktrace ? `
+    <div class="dsec dsec-error">
+      <div class="dsec-label">Stacktrace</div>
+      <div class="dsec-body"><pre class="stack-pre">${log.stacktrace}</pre></div>
+    </div>` : ''}
+
+    <!-- actions -->
+    <div class="detail-actions">
+      ${log.requestId ? `<button class="btn btn-ghost btn-xs" onclick="focusRequest('${log.requestId}')">&#8942; Trace request</button>` : ''}
+      <button class="btn btn-ghost btn-xs" onclick="copyJson('${log.id}')">&#128203; Copy JSON</button>
+    </div>`;
+}
+
+/* ─── Focus request (timeline) ──────────────────────────────────────── */
+function focusRequest(rid, ev) {
+  if (ev) ev.stopPropagation();
+  focusRid = rid;
+  const events = MOCK.filter(l => l.requestId === rid).sort((a,b) => new Date(a.timestamp)-new Date(b.timestamp));
+  const panel = document.getElementById('timeline-panel');
+  panel.classList.add('visible');
+
+  // header info
+  const endEvent = events.find(l => l.statusCode != null);
+  document.getElementById('tl-rid').textContent = rid;
+  document.getElementById('tl-event-count').textContent = `${events.length} events`;
+  if (endEvent) {
+    document.getElementById('tl-method-path').textContent = `${endEvent.method} ${endEvent.path}`;
+    document.getElementById('tl-status-badge').textContent = endEvent.statusCode;
+    document.getElementById('tl-status-badge').className = `status-badge ${statusClass(endEvent.statusCode)}`;
+    document.getElementById('tl-dur-badge').textContent = `${endEvent.durationMs} ms`;
+    document.getElementById('tl-dur-badge').className = `status-badge ${endEvent.durationMs > 500 ? 's4xx' : 'snull'}`;
+  }
+
+  const rows = document.getElementById('tl-rows');
+  rows.innerHTML = events.map(l => {
+    const cls = l.levelNo >= 40 ? 'tl-error' : l.levelNo === 30 ? 'tl-warn' : '';
+    const dur = l.durationMs != null ? `${l.durationMs} ms` : '—';
+    return `<button class="tl-row ${cls}" onclick="selectRow('${l.id}')">
+      <span class="tl-ts">${fmtTs(l.timestamp)}</span>
+      <span class="tl-event">${l.message}</span>
+      ${l.statusCode ? `<span class="status-badge ${statusClass(l.statusCode)}">${l.statusCode}</span>` : '<span></span>'}
+      <span class="status-badge ${durClass(l.durationMs) === 'dur-fast' ? 'snull' : durClass(l.durationMs) === 'dur-slow' ? 's4xx' : 'snull'}">${dur}</span>
+    </button>`;
+  }).join('');
+
+  panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function clearTimeline() {
+  focusRid = null;
+  document.getElementById('timeline-panel').classList.remove('visible');
+}
+
+/* ─── Filters ───────────────────────────────────────────────────────── */
+function applyFilters() {
+  const query    = document.getElementById('f-query').value.toLowerCase().trim();
+  const rid      = document.getElementById('f-rid').value.toLowerCase().trim();
+  const tid      = document.getElementById('f-tid').value.toLowerCase().trim();
+  const uid      = document.getElementById('f-uid').value.toLowerCase().trim();
+  const level    = document.getElementById('f-level').value;
+  const status   = document.getElementById('f-status').value;
+  const durMin   = parseFloat(document.getElementById('f-dur-min').value) || 0;
+  const durMaxRaw = document.getElementById('f-dur-max').value;
+  const durMax   = durMaxRaw ? parseFloat(durMaxRaw) : Infinity;
+  const onlyErr  = toggleState['only-errors'];
+  const onlySlow = toggleState['only-slow'];
+
+  filteredLogs = MOCK.filter(l => {
+    if (query && !`${l.message} ${l.path||''} ${l.loggerName}`.toLowerCase().includes(query)) return false;
+    if (rid && !(l.requestId||'').toLowerCase().includes(rid)) return false;
+    if (tid && !(l.traceId||'').toLowerCase().includes(tid)) return false;
+    if (uid && !(l.userId||'').toLowerCase().includes(uid)) return false;
+    if (level) {
+      const minNo = LEVEL_NO[level] || 0;
+      if (l.levelNo < minNo) return false;
+    }
+    if (status) {
+      if (!l.statusCode) return false;
+      if (status === '2xx' && (l.statusCode < 200 || l.statusCode >= 300)) return false;
+      if (status === '4xx' && (l.statusCode < 400 || l.statusCode >= 500)) return false;
+      if (status === '5xx' && l.statusCode < 500) return false;
+    }
+    if (l.durationMs != null && (l.durationMs < durMin || l.durationMs > durMax)) return false;
+    if (onlyErr  && l.levelNo < 40) return false;
+    if (onlySlow && (l.durationMs == null || l.durationMs <= 500)) return false;
+    return true;
+  });
+
+  // active filters count
+  let active = 0;
+  if (query) active++; if (rid) active++; if (tid) active++; if (uid) active++;
+  if (level) active++; if (status) active++;
+  if (durMin > 0) active++; if (durMaxRaw) active++;
+  if (onlyErr) active++; if (onlySlow) active++;
+  document.getElementById('filter-count-badge').textContent = `${active} active`;
+  document.getElementById('results-count').textContent = `${filteredLogs.length} results`;
+
+  renderTable(filteredLogs);
+  renderStats(filteredLogs);
+
+  if (selectedId && !filteredLogs.find(l => l.id === selectedId)) {
+    selectedId = null;
+    document.getElementById('detail-body').innerHTML = `
+      <div class="detail-empty">
+        <span class="detail-empty-icon">&#128269;</span>
+        <span class="detail-empty-text">Selected event is hidden by current filters</span>
+      </div>`;
+    document.getElementById('detail-line').textContent = '—';
+  }
+}
+
+function resetFilters() {
+  ['f-query','f-rid','f-tid','f-uid','f-dur-min','f-dur-max'].forEach(id => document.getElementById(id).value = '');
+  document.getElementById('f-level').value = '';
+  document.getElementById('f-status').value = '';
+  toggleState['only-errors'] = false;
+  toggleState['only-slow']   = false;
+  document.getElementById('tog-only-errors').classList.remove('on');
+  document.getElementById('tog-only-slow').classList.remove('on');
+  applyFilters();
+}
+
+function toggleFilter(key) {
+  toggleState[key] = !toggleState[key];
+  const togEl = document.getElementById(`tog-${key}`);
+  toggleState[key] ? togEl.classList.add('on') : togEl.classList.remove('on');
+  applyFilters();
+}
+
+/* ─── Copy JSON ─────────────────────────────────────────────────────── */
+function copyJson(id) {
+  const log = MOCK.find(l => l.id === id);
+  navigator.clipboard?.writeText(JSON.stringify(log, null, 2));
+}
+
+/* ─── Refresh simulation ────────────────────────────────────────────── */
+function refreshLogs() {
+  document.getElementById('footer-updated').textContent = `Updated just now`;
+  applyFilters();
+}
+
+/* ─── Boot ──────────────────────────────────────────────────────────── */
+applyFilters();
+</script>
+</body>
+</html>

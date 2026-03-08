@@ -1,0 +1,48 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "fastapi-logview"
+version = "0.1.0"
+description = "Structured logging for FastAPI — JSON Lines daily files and a built-in log viewer"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [
+  { name = "OmarGC" }
+]
+keywords = ["fastapi", "logging", "structured-logging", "observability", "jsonlines"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Framework :: FastAPI",
+  "Topic :: System :: Logging",
+]
+dependencies = [
+  "fastapi>=0.110.0",
+  "structlog>=24.0.0",
+  "pydantic>=2.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+  "uvicorn>=0.29.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/omargc/fastapi-logview"
+Repository = "https://github.com/omargc/fastapi-logview"
+"Bug Tracker" = "https://github.com/omargc/fastapi-logview/issues"
+
+[tool.setuptools.packages.find]
+include = ["fastapi_logview*"]
+
+[tool.setuptools.package-data]
+fastapi_logview = ["viewer/templates/*.html", "viewer/static/*.css"]
